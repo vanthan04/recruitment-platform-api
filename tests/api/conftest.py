@@ -44,6 +44,7 @@ GRANTS: dict[str, frozenset[str]] = {
             Permission.COMPANY_CREATE,
             Permission.COMPANY_UPDATE,
             Permission.COMPANY_DELETE,
+            Permission.CONVERSATION_CREATE,
         )
     ),
     UserRole.CANDIDATE: frozenset(),

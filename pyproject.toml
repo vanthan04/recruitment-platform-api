@@ -23,6 +23,7 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "phonenumbers>=8.13",
     "boto3>=1.35",
+    "python-socketio>=5.11,<6",
 ]
 
 [project.optional-dependencies]

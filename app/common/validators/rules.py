@@ -27,10 +27,22 @@ from email_validator import EmailNotValidError, validate_email
 Rule = tuple[Callable[[Any], bool], str]
 
 
+class ConstraintError(ValueError):
+    """The failed constraints of one property. ``str()`` is the REST wording (joined
+    with ", "); ``messages`` keeps them apart for transports that join them
+    differently (the WebSocket gateway uses "; "). ``ws_messages`` overrides what
+    the gateway reports when it differs from REST (nested errors, see chat DTOs)."""
+
+    def __init__(self, messages: list[str], *, ws_messages: list[str] | None = None) -> None:
+        super().__init__(", ".join(messages))
+        self.messages = messages
+        self.ws_messages = messages if ws_messages is None else ws_messages
+
+
 def check(value: Any, rules: Iterable[Rule]) -> Any:
     failures = [message for predicate, message in rules if not predicate(value)]
     if failures:
-        raise ValueError(", ".join(failures))
+        raise ConstraintError(failures)
     return value
 
 
@@ -148,3 +160,36 @@ def parse_iso_datetime(value: str) -> datetime | None:
 def enum_message(field: str, values: Iterable[Any]) -> str:
     """class-validator's default ``@IsEnum`` message."""
     return f"{field} must be one of the following values: " + ", ".join(str(v) for v in values)
+
+
+def validation_messages(error: Any, *, ws: bool = False) -> list[str]:
+    """class-validator style messages for a pydantic ``ValidationError`` (or
+    FastAPI's ``RequestValidationError``) — what ``VALIDATION_ERROR`` reports,
+    one entry per failed constraint (so a nested DTO can prefix each of them,
+    as Nest's ValidationPipe does).
+
+    ``ws=True`` gives the WebSocket gateway's list instead: unknown properties
+    first (class-validator's whitelist check runs before the property checks).
+    """
+    messages: list[str] = []
+    unknown: list[str] = []
+    for err in error.errors():
+        loc = [str(p) for p in err.get("loc", []) if p not in ("body", "query", "path")]
+        field = ".".join(loc) or "body"
+        err_type = err.get("type", "")
+        msg = str(err.get("msg", "invalid value"))
+        cause = (err.get("ctx") or {}).get("error")
+        if err_type == "extra_forbidden":
+            (unknown if ws else messages).append(f"property {field} should not exist")
+        elif isinstance(cause, ConstraintError):
+            messages.extend(cause.ws_messages if ws else cause.messages)
+        elif err_type == "value_error" and msg.startswith("Value error, "):
+            # Custom DTO validator messages (e.g. EMAIL_IS_INVALID) pass through verbatim.
+            messages.append(msg.removeprefix("Value error, "))
+        elif err_type == "missing":
+            messages.append(f"{field} should not be empty")
+        elif err_type == "json_invalid":
+            messages.append("Invalid JSON body")
+        else:
+            messages.append(f"{field}: {msg[0].lower() + msg[1:] if msg else msg}")
+    return unknown + messages

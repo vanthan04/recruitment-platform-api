@@ -37,6 +37,7 @@ from app.common.exceptions.domain_exception import (
     UnauthorizedDomainException,
 )
 from app.common.exceptions.http_exception import HttpException, TooManyRequestsException
+from app.common.validators.rules import validation_messages
 
 logger = logging.getLogger("GlobalExceptionFilter")
 
@@ -59,24 +60,7 @@ def map_domain_exception_to_status(exc: DomainException) -> int:
 
 
 def _validation_messages(exc: RequestValidationError) -> list[str]:
-    messages: list[str] = []
-    for err in exc.errors():
-        loc = [str(p) for p in err.get("loc", []) if p not in ("body", "query", "path")]
-        field = ".".join(loc) or "body"
-        err_type = err.get("type", "")
-        msg = str(err.get("msg", "invalid value"))
-        if err_type == "extra_forbidden":
-            messages.append(f"property {field} should not exist")
-        elif err_type == "value_error" and msg.startswith("Value error, "):
-            # Custom DTO validator messages (e.g. EMAIL_IS_INVALID) pass through verbatim.
-            messages.append(msg.removeprefix("Value error, "))
-        elif err_type == "missing":
-            messages.append(f"{field} should not be empty")
-        elif err_type == "json_invalid":
-            messages.append("Invalid JSON body")
-        else:
-            messages.append(f"{field}: {msg[0].lower() + msg[1:] if msg else msg}")
-    return messages
+    return validation_messages(exc)
 
 
 def _resolve(request: Request, exc: BaseException) -> tuple[int, str, str, dict]:

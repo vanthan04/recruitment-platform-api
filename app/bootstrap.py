@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+import socketio
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI
@@ -31,6 +32,7 @@ from app.common.events.event_bus import EventBus
 from app.common.filters.exception_handlers import register_exception_handlers
 from app.common.middleware.request_context import RequestContextMiddleware
 from app.common.module import CronJob, Module
+from app.common.realtime.socket_server import create_socket_server
 from app.common.redis.redis_client import REDIS_CLIENT, create_redis_client
 from app.common.security.jwt_service import JwtService
 from app.common.throttling.throttler import (
@@ -49,6 +51,7 @@ def build_container(settings: Settings, modules: list[Module] = API_MODULES) -> 
     container.bind_factory(Database, lambda c: Database(settings.database_url))
     container.bind(JwtService)
     container.bind(EventBus)
+    container.bind_value(socketio.AsyncServer, create_socket_server(settings))
 
     redis = create_redis_client(settings.redis_url, is_production=settings.is_production)
     container.bind_value(REDIS_CLIENT, redis)
@@ -136,6 +139,14 @@ def create_api_app(
                 result = module.on_startup(container)
                 if hasattr(result, "__await__"):
                     await result
+        # Gateways are resolved here, after any container overrides, like the
+        # listeners above (a socket can't connect before startup completes).
+        socket_server = container.resolve(socketio.AsyncServer)
+        for module in modules:
+            for gateway in module.gateways:
+                namespace = container.resolve(gateway)
+                if namespace.namespace not in socket_server.namespace_handlers:
+                    socket_server.register_namespace(namespace)
         scheduler = _build_scheduler(container, modules) if run_scheduler else None
         if scheduler is not None:
             scheduler.start()
@@ -186,3 +197,10 @@ def create_api_app(
         allow_headers=["*"],
     )
     return app
+
+
+def with_realtime(app: FastAPI) -> socketio.ASGIApp:
+    """The REST app behind the Socket.IO server: ``/socket.io/`` goes to the
+    gateways, everything else (and the lifespan) to FastAPI — one port, one
+    process, as the NestJS API served both."""
+    return socketio.ASGIApp(app.state.container.resolve(socketio.AsyncServer), other_asgi_app=app)

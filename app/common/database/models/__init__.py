@@ -21,6 +21,12 @@ from app.common.database.models.auth_tokens import (
 )
 from app.common.database.models.bookmark import BookmarkModel
 from app.common.database.models.catalog import CategoryModel, CompanyModel, SkillModel
+from app.common.database.models.chat import (
+    ConversationMemberModel,
+    ConversationModel,
+    MessageAttachmentModel,
+    MessageModel,
+)
 from app.common.database.models.cv import CvModel
 from app.common.database.models.job import JobModel, JobSkillModel
 from app.common.database.models.notification import NotificationModel
@@ -33,10 +39,14 @@ __all__ = [
     "BookmarkModel",
     "CategoryModel",
     "CompanyModel",
+    "ConversationMemberModel",
+    "ConversationModel",
     "CvModel",
     "JobApplicationModel",
     "JobModel",
     "JobSkillModel",
+    "MessageAttachmentModel",
+    "MessageModel",
     "NotificationModel",
     "OauthLoginCodeModel",
     "PermissionModel",

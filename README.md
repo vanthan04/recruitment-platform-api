@@ -25,16 +25,28 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, detection | chat, interview, job-alert, monitoring, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, chat, detection | interview, job-alert, monitoring, `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; the notification module listens to the
-first two (chat, the other listener, is not ported yet), and the cv module emits
-`cv.uploaded` for the `ai` module.
+first two, chat to the last two (a system line in the conversation), and the cv
+module emits `cv.uploaded` for the `ai` module.
+
+Realtime runs on python-socketio in the API process, on the same port:
+`main_api.create_app()` wraps the FastAPI app in a `socketio.ASGIApp`
+(`bootstrap.with_realtime`), so `/socket.io/` reaches the gateways and every
+other path reaches FastAPI. Modules list their namespaces in
+`Module(gateways=[...])` (`app/common/realtime/gateway.py`, the counterpart of
+`@WebSocketGateway`); chat's `/ws` authenticates from the `access_token` cookie
+of the handshake, as before. Presence and rooms are in-process, which holds for
+the single-instance deployment.
 
 Storage (S3 or Supabase Storage through its S3 API) goes through boto3. Only
 what the CV module needs is ported: `POST /files/upload` and its public-URL
-upload/delete come later.
+upload/delete come later. Until then chat messages work, but a chat attachment
+can't be uploaded (its `fileKey` comes from
+`POST /files/upload?folder=chat-attachments`); existing attachments are still
+signed on read.
 
 The database schema is still owned by the **Prisma migrations in
 `recruitment-platform-be`**. Run `npx prisma migrate deploy` and
@@ -70,6 +82,7 @@ Mapping of the NestJS building blocks:
 | Prisma | SQLAlchemy 2 async (asyncpg); one session per repository call |
 | `@nestjs/schedule` | APScheduler in the API process (single worker) |
 | `EventEmitter2` | `app/common/events/event_bus.py` |
+| `@WebSocketGateway` + `@SubscribeMessage` | `app/common/realtime/gateway.py`: `Gateway` + `@subscribe` (python-socketio) |
 
 ## Development
 

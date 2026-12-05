@@ -9,7 +9,9 @@
         cron_jobs=[CronJob("close-expired-jobs", CloseExpiredJobsCron, hour="*", minute=0)],
     )
 
-``app_module.py`` lists the modules, like ``AppModule.imports``.
+``gateways`` are the module's Socket.IO namespaces (``@WebSocketGateway``
+classes, see ``common/realtime/gateway.py``), registered on the shared server
+at startup. ``app_module.py`` lists the modules, like ``AppModule.imports``.
 """
 
 from __future__ import annotations
@@ -40,4 +42,5 @@ class Module:
     query_handlers: list[type] = field(default_factory=list)
     controllers: list[Controller] = field(default_factory=list)
     cron_jobs: list[CronJob] = field(default_factory=list)
+    gateways: list[type] = field(default_factory=list)
     on_startup: Callable[[Container], Any] | None = None
