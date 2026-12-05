@@ -9,11 +9,11 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.common.domain.unset import UNSET
+from app.common.utils.slug import slug_base
 from app.modules.company.application.commands.create_company_command import (
     CreateCompanyCommand,
     CreateCompanyHandler,
     CreateCompanyInput,
-    slug_base,
 )
 from app.modules.company.application.commands.delete_company_command import (
     DeleteCompanyCommand,

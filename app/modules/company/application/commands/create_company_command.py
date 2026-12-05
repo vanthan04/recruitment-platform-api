@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import re
-import unicodedata
 from dataclasses import dataclass
 
 from app.common.cqrs.bus import Command, ICommandHandler, command_handler
 from app.common.database.errors import is_unique_violation, unique_constraint_name
+from app.common.utils.slug import generate_unique_slug
 from app.modules.company.application.dto.company_response_dto import CompanyResponseDto
 from app.modules.company.application.mappers.company_response_mapper import (
     CompanyResponseMapper,
@@ -43,15 +42,6 @@ class CreateCompanyCommand(Command[CompanyResponseDto]):
         self.input = input
 
 
-def slug_base(name: str) -> str:
-    """lower -> NFD -> strip combining marks (U+0300-U+036F) -> non [a-z0-9] runs
-    to "-" -> trim dashes: the same steps as the NestJS ``generateUniqueSlug``."""
-    text = unicodedata.normalize("NFD", name.lower())
-    text = re.sub("[̀-ͯ]", "", text)
-    text = re.sub("[^a-z0-9]+", "-", text)
-    return re.sub("^-+|-+$", "", text)
-
-
 @command_handler(CreateCompanyCommand)
 class CreateCompanyHandler(ICommandHandler[CreateCompanyCommand, CompanyResponseDto]):
     def __init__(
@@ -70,7 +60,7 @@ class CreateCompanyHandler(ICommandHandler[CreateCompanyCommand, CompanyResponse
 
         company = Company(
             name=input.name,
-            slug=await self._generate_unique_slug(input.name),
+            slug=await generate_unique_slug(input.name, self._companies.exists_by_slug),
             logo_url=input.logo_url,
             description=input.description,
             website=input.website,
@@ -96,11 +86,3 @@ class CreateCompanyHandler(ICommandHandler[CreateCompanyCommand, CompanyResponse
             raise
 
         return CompanyResponseMapper.to_dto(saved)
-
-    async def _generate_unique_slug(self, name: str) -> str:
-        base = slug_base(name)
-        slug, suffix = base, 1
-        while await self._companies.exists_by_slug(slug):
-            suffix += 1
-            slug = f"{base}-{suffix}"
-        return slug
