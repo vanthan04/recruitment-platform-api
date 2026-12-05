@@ -25,7 +25,7 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, detection | bookmark, chat, interview, job-alert, monitoring, notification, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, detection | chat, interview, job-alert, monitoring, notification, `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; nothing listens yet (notification and

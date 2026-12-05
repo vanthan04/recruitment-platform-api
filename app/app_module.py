@@ -10,6 +10,7 @@ from app.app_controller import app_module as root_module
 from app.common.module import Module
 from app.modules.application.application_module import application_module
 from app.modules.auth.auth_module import auth_module
+from app.modules.bookmark.bookmark_module import bookmark_module
 from app.modules.category.category_module import category_module
 from app.modules.company.company_module import company_module
 from app.modules.cv.cv_module import cv_module
@@ -33,4 +34,5 @@ API_MODULES: list[Module] = [
     job_module,
     cv_module,
     application_module,
+    bookmark_module,
 ]

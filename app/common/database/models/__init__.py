@@ -19,6 +19,7 @@ from app.common.database.models.auth_tokens import (
     RefreshTokenModel,
     VerificationTokenModel,
 )
+from app.common.database.models.bookmark import BookmarkModel
 from app.common.database.models.catalog import CategoryModel, CompanyModel, SkillModel
 from app.common.database.models.cv import CvModel
 from app.common.database.models.job import JobModel, JobSkillModel
@@ -28,6 +29,7 @@ from app.common.database.models.user import ProfileModel, UserModel
 __all__ = [
     "ApplicationNoteModel",
     "ApplicationStatusHistoryModel",
+    "BookmarkModel",
     "CategoryModel",
     "CompanyModel",
     "CvModel",
