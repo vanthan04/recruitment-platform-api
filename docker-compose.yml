@@ -1,0 +1,86 @@
+# Local infrastructure plus both processes. Postgres/Redis/LocalStack match the
+# NestJS repo's docker-compose (same ports), so only one of the two stacks
+# should be up at a time.
+#
+#   docker compose up -d postgres redis localstack   # infra only, run the API with uvicorn
+#   docker compose --profile app up -d --build       # infra + api + detection containers
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: recruitment_platform
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:3
+    environment:
+      SERVICES: s3
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      DEFAULT_REGION: ${S3_REGION:-ap-southeast-1}
+      S3_BUCKET: ${S3_BUCKET:-recruitment-platform-local}
+    ports:
+      - "4567:4566"
+    volumes:
+      - localstack_data:/var/lib/localstack
+      # Bucket bootstrap script lives in the NestJS repo for now.
+      - ../recruitment-platform-be/docker/localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/recruitment_platform
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://localstack:4566
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  detection:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile.detection
+    env_file: .env
+    ports:
+      - "8000:8000"
+
+volumes:
+  postgres_data:
+  localstack_data:
+  redis_data:
