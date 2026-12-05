@@ -31,6 +31,7 @@ from app.common.database.models.cv import CvModel
 from app.common.database.models.job import JobModel, JobSkillModel
 from app.common.database.models.notification import NotificationModel
 from app.common.database.models.rbac import PermissionModel, RoleModel, RolePermissionModel
+from app.common.database.models.saved_search import SavedSearchModel
 from app.common.database.models.user import ProfileModel, UserModel
 
 __all__ = [
@@ -54,6 +55,7 @@ __all__ = [
     "RefreshTokenModel",
     "RoleModel",
     "RolePermissionModel",
+    "SavedSearchModel",
     "SkillModel",
     "UserModel",
     "VerificationTokenModel",

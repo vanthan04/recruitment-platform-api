@@ -25,7 +25,7 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, chat, detection | interview, job-alert, monitoring, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, detection | interview, monitoring, `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; the notification module listens to the
@@ -80,7 +80,7 @@ Mapping of the NestJS building blocks:
 | `@Controller` + `@UseGuards` + `@RequirePermissions` | `Controller(...)` routes with `public=`, `permissions=`, `throttle=` |
 | class-validator DTOs | pydantic models + `app/common/validators/rules.py` (same messages and order) |
 | Prisma | SQLAlchemy 2 async (asyncpg); one session per repository call |
-| `@nestjs/schedule` | APScheduler in the API process (single worker) |
+| `@nestjs/schedule` | APScheduler in the API process (single worker): hourly job expiry, the 07:00 job-alert digest |
 | `EventEmitter2` | `app/common/events/event_bus.py` |
 | `@WebSocketGateway` + `@SubscribeMessage` | `app/common/realtime/gateway.py`: `Gateway` + `@subscribe` (python-socketio) |
 
