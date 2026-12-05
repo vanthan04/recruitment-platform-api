@@ -23,6 +23,7 @@ from app.common.database.models.bookmark import BookmarkModel
 from app.common.database.models.catalog import CategoryModel, CompanyModel, SkillModel
 from app.common.database.models.cv import CvModel
 from app.common.database.models.job import JobModel, JobSkillModel
+from app.common.database.models.notification import NotificationModel
 from app.common.database.models.rbac import PermissionModel, RoleModel, RolePermissionModel
 from app.common.database.models.user import ProfileModel, UserModel
 
@@ -36,6 +37,7 @@ __all__ = [
     "JobApplicationModel",
     "JobModel",
     "JobSkillModel",
+    "NotificationModel",
     "OauthLoginCodeModel",
     "PermissionModel",
     "ProfileModel",

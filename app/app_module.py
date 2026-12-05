@@ -17,6 +17,7 @@ from app.modules.cv.cv_module import cv_module
 from app.modules.file_upload.file_upload_module import file_upload_module
 from app.modules.job.job_module import job_module
 from app.modules.mail.mail_module import mail_module
+from app.modules.notification.notification_module import notification_module
 from app.modules.permission.permission_module import permission_module
 from app.modules.skill.skill_module import skill_module
 from app.modules.user.user_module import user_module
@@ -35,4 +36,5 @@ API_MODULES: list[Module] = [
     cv_module,
     application_module,
     bookmark_module,
+    notification_module,
 ]

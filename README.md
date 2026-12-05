@@ -25,11 +25,12 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, detection | chat, interview, job-alert, monitoring, notification, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, detection | chat, interview, job-alert, monitoring, `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
-`application.withdrawn` on the event bus; nothing listens yet (notification and
-chat are not ported), and the cv module emits `cv.uploaded` for the `ai` module.
+`application.withdrawn` on the event bus; the notification module listens to the
+first two (chat, the other listener, is not ported yet), and the cv module emits
+`cv.uploaded` for the `ai` module.
 
 Storage (S3 or Supabase Storage through its S3 API) goes through boto3. Only
 what the CV module needs is ported: `POST /files/upload` and its public-URL
