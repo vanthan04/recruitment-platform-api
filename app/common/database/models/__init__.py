@@ -9,19 +9,29 @@ attributes are snake_case. Only tables of the modules ported so far are
 mapped; the rest are added as their modules move over.
 """
 
+from app.common.database.models.application import (
+    ApplicationNoteModel,
+    ApplicationStatusHistoryModel,
+    JobApplicationModel,
+)
 from app.common.database.models.auth_tokens import (
     OauthLoginCodeModel,
     RefreshTokenModel,
     VerificationTokenModel,
 )
 from app.common.database.models.catalog import CategoryModel, CompanyModel, SkillModel
+from app.common.database.models.cv import CvModel
 from app.common.database.models.job import JobModel, JobSkillModel
 from app.common.database.models.rbac import PermissionModel, RoleModel, RolePermissionModel
 from app.common.database.models.user import ProfileModel, UserModel
 
 __all__ = [
+    "ApplicationNoteModel",
+    "ApplicationStatusHistoryModel",
     "CategoryModel",
     "CompanyModel",
+    "CvModel",
+    "JobApplicationModel",
     "JobModel",
     "JobSkillModel",
     "OauthLoginCodeModel",

@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from app.app_controller import app_module as root_module
 from app.common.module import Module
+from app.modules.application.application_module import application_module
 from app.modules.auth.auth_module import auth_module
 from app.modules.category.category_module import category_module
 from app.modules.company.company_module import company_module
+from app.modules.cv.cv_module import cv_module
 from app.modules.file_upload.file_upload_module import file_upload_module
 from app.modules.job.job_module import job_module
 from app.modules.mail.mail_module import mail_module
@@ -29,4 +31,6 @@ API_MODULES: list[Module] = [
     category_module,
     skill_module,
     job_module,
+    cv_module,
+    application_module,
 ]

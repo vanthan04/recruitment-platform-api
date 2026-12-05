@@ -100,6 +100,11 @@ def each_string(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(v, str) for v in value)
 
 
+def is_boolean(value: Any) -> bool:
+    """``@IsBoolean()``: a real JSON boolean only, never "true" or 1."""
+    return isinstance(value, bool)
+
+
 def is_uuid(value: Any) -> bool:
     return isinstance(value, str) and bool(_UUID.match(value))
 
