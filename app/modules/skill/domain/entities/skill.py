@@ -7,6 +7,8 @@ from app.common.domain.base_entity import BaseEntity
 
 @dataclass(kw_only=True)
 class Skill(BaseEntity):
+    """Skill aggregate root: a shared, admin-managed name + slug taxonomy."""
+
     name: str
     slug: str
 
