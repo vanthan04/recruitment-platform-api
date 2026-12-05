@@ -25,7 +25,7 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, job, detection; category/skill **read side only** (what job needs) | application, bookmark, chat, cv, interview, job-alert, monitoring, notification, category/skill controllers, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, detection | application, bookmark, chat, cv, interview, job-alert, monitoring, notification, `ai` (API-side client of the detection service) |
 
 The database schema is still owned by the **Prisma migrations in
 `recruitment-platform-be`**. Run `npx prisma migrate deploy` and
@@ -113,6 +113,8 @@ Bug fixes made while porting. Each one changes a response the NestJS API returne
   403 `AUTH_INVALID_OLD_PASSWORD` instead of 500.
 - OAuth callback: `state` is checked before the code exchange, and a provider
   failure redirects with `?error=OAUTH_FAILED` instead of a 500 JSON response.
+- `PATCH /categories/:id` and `PATCH /skills/:id` with `"name": null` leave the
+  name unchanged; NestJS passed the null to Prisma and returned a 500.
 - Facebook `fullName` is built from first/middle/last name.
 - `birthDate` also accepts a date-only value (`YYYY-MM-DD`, read as UTC midnight).
 - The throttler fails open (allows the request) when Redis is unreachable.
