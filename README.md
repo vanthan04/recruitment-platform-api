@@ -1,0 +1,121 @@
+# recruitment-platform-api
+
+FastAPI port of the NestJS backend (`recruitment-platform-be`), merged with the
+YOLO detection service (`recruitment-platform-ai`) into **one codebase that runs
+as two processes**:
+
+| Process   | Entrypoint                                           | Port | Image                  |
+|-----------|------------------------------------------------------|------|------------------------|
+| API       | `uvicorn --factory app.main_api:create_app`          | 8080 | `Dockerfile.api`       |
+| Detection | `uvicorn --factory app.main_detection:create_detection_app` | 8000 | `Dockerfile.detection` |
+
+The detection process is kept separate so the API image never ships
+torch/ultralytics, and a slow inference can never block API requests. The API
+reaches it server-to-server (`AI_SERVICE_URL` + `AI_SERVICE_TOKEN`), as before.
+
+The HTTP contract matches the NestJS API, so the frontend does not change:
+`/api/v1` prefix, the `{success, message, code, data, metadata, timestamp}`
+envelope, the same error codes and validation messages, the `access_token`
+cookie, the same JWT claims, and 201 on POST.
+
+## Status
+
+The port is in progress. NestJS stays in production until every module is
+ported.
+
+| Done | Not ported yet |
+|------|----------------|
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, job, detection; category/skill **read side only** (what job needs) | application, bookmark, chat, cv, interview, job-alert, monitoring, notification, category/skill controllers, `ai` (API-side client of the detection service) |
+
+The database schema is still owned by the **Prisma migrations in
+`recruitment-platform-be`**. Run `npx prisma migrate deploy` and
+`npm run db:seed` (RBAC roles/permissions; auth depends on them) from that
+repo. This API only reads and writes the existing tables.
+
+## Structure
+
+Same Clean Architecture / DDD layout as the NestJS repo:
+
+```
+app/
+├── main_api.py / main_detection.py   # process entrypoints
+├── bootstrap.py                      # builds the API app (≈ bootstrap.ts + AppModule)
+├── app_module.py                     # API_MODULES list (≈ AppModule.imports)
+├── common/                           # config, cqrs, di, guards, filters, validators, …
+└── modules/<name>/
+    ├── domain/          # entities, value objects, repository interfaces, exceptions (no FastAPI/SQLAlchemy)
+    ├── application/     # Command/Query + handler pairs, DTOs, mappers, ports, cron jobs
+    ├── infrastructure/  # SQLAlchemy repositories, mappers, adapters implementing ports
+    ├── presentation/    # controllers, request DTOs
+    └── <name>_module.py # providers, handlers, controllers, cron jobs of the module
+```
+
+Mapping of the NestJS building blocks:
+
+| NestJS | Here |
+|--------|------|
+| `@Injectable` + constructor injection | `app/common/di/container.py`: autowired from `__init__` type hints |
+| `@nestjs/cqrs` `CommandBus`/`QueryBus` | `app/common/cqrs/bus.py`: `@command_handler` / `@query_handler` |
+| `@Controller` + `@UseGuards` + `@RequirePermissions` | `Controller(...)` routes with `public=`, `permissions=`, `throttle=` |
+| class-validator DTOs | pydantic models + `app/common/validators/rules.py` (same messages and order) |
+| Prisma | SQLAlchemy 2 async (asyncpg); one session per repository call |
+| `@nestjs/schedule` | APScheduler in the API process (single worker) |
+| `EventEmitter2` | `app/common/events/event_bus.py` |
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13.
+
+```bash
+cp .env.example .env                  # fill in the secrets
+docker compose up -d postgres redis localstack
+uv sync                               # API dependencies + dev tools
+uv run uvicorn --factory app.main_api:create_app --reload --port 8080
+```
+
+Swagger UI is at `http://localhost:8080/api/v1/docs` (JSON at `/api/v1/docs-json`).
+
+Detection process (pulls torch/ultralytics, CPU build on Linux):
+
+```bash
+uv sync --extra detection
+uv run uvicorn --factory app.main_detection:create_detection_app --port 8000
+```
+
+Both processes in containers: `docker compose --profile app up -d --build`.
+
+## Tests and lint
+
+```bash
+uv sync --group detection-test        # OpenCV/numpy for the detection tests (no torch)
+uv run pytest                         # unit + API contract + detection tests
+RUN_MODEL_TESTS=1 uv run pytest tests/detection/test_model_smoke.py   # real YOLO weights
+uv run ruff format app tests && uv run ruff check app tests
+```
+
+- `tests/unit/`: domain and handler tests with mocked ports (ported from the NestJS specs).
+- `tests/api/`: the whole app through `TestClient`, with repositories replaced via
+  `app.state.container.override(...)`. No database or Redis needed.
+- `tests/detection/`: the detection service's original tests, against a fake detector.
+
+Integration against a real Postgres/Redis (the NestJS `test:e2e` equivalent) is
+not set up yet.
+
+## Deliberate differences from the NestJS API
+
+Bug fixes made while porting. Each one changes a response the NestJS API returned:
+
+- `PATCH /jobs/:id` no longer resets `employmentType`/`workMode`/`currency` to the
+  create defaults when they are left out (the `PartialType(CreateJobDto)` bug).
+- A job's `requirements`/`benefits`/`workingHours` sent as `null` become `[]`;
+  NestJS returned a Prisma 500 for this.
+- `POST /auth/change-password` on a social-only account (no password) returns
+  403 `AUTH_INVALID_OLD_PASSWORD` instead of 500.
+- OAuth callback: `state` is checked before the code exchange, and a provider
+  failure redirects with `?error=OAUTH_FAILED` instead of a 500 JSON response.
+- Facebook `fullName` is built from first/middle/last name.
+- `birthDate` also accepts a date-only value (`YYYY-MM-DD`, read as UTC midnight).
+- The throttler fails open (allows the request) when Redis is unreachable.
+- Query-string validation errors (`page`, `limit`, search filters) use
+  pydantic wording; body validation keeps the class-validator codes.
+- Detection: an unsupported media type returns 415 even when no model is loaded.
