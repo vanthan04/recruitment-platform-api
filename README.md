@@ -25,11 +25,15 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, detection | bookmark, chat, cv (only its read side, which the application module uses, is ported), interview, job-alert, monitoring, notification, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, detection | bookmark, chat, interview, job-alert, monitoring, notification, `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; nothing listens yet (notification and
-chat are not ported).
+chat are not ported), and the cv module emits `cv.uploaded` for the `ai` module.
+
+Storage (S3 or Supabase Storage through its S3 API) goes through boto3. Only
+what the CV module needs is ported: `POST /files/upload` and its public-URL
+upload/delete come later.
 
 The database schema is still owned by the **Prisma migrations in
 `recruitment-platform-be`**. Run `npx prisma migrate deploy` and
