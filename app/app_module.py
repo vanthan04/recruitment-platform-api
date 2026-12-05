@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from app.app_controller import app_module as root_module
 from app.common.module import Module
+from app.modules.ai.ai_module import ai_module
 from app.modules.application.application_module import application_module
 from app.modules.auth.auth_module import auth_module
 from app.modules.bookmark.bookmark_module import bookmark_module
@@ -43,4 +44,5 @@ API_MODULES: list[Module] = [
     job_alert_module,
     chat_module,
     interview_module,
+    ai_module,
 ]

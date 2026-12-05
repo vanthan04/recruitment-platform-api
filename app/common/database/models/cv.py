@@ -1,11 +1,12 @@
-"""cvs — read by the application module; the cv module itself is not ported yet."""
+"""cvs and cv_analyses (the ai module's structured analysis of one CV)."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, Integer, Text
+from sqlalchemy import Double, ForeignKey, Integer, Text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.database.database import Base
@@ -45,3 +46,36 @@ class CvModel(Base):
         "updatedAt", Timestamp, default=utcnow, onupdate=utcnow
     )
     deleted_at: Mapped[datetime | None] = mapped_column("deletedAt", Timestamp)
+
+
+class CvAnalysisStatusColumn(StrEnum):
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class CvAnalysisModel(Base):
+    __tablename__ = "cv_analyses"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    cv_id: Mapped[str] = mapped_column(
+        "cvId", Text, ForeignKey("cvs.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[CvAnalysisStatusColumn] = mapped_column(
+        pg_enum(CvAnalysisStatusColumn, "CvAnalysisStatus"), default=CvAnalysisStatusColumn.PENDING
+    )
+    summary: Mapped[str | None] = mapped_column(Text)
+    # Normalized (trimmed, lowercased) so candidate search can use a plain
+    # array-overlap filter against the job's own normalized skill names.
+    skills: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    experience_years: Mapped[float | None] = mapped_column("experienceYears", Double)
+    education: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    extracted_text: Mapped[str | None] = mapped_column("extractedText", Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    analyzed_at: Mapped[datetime | None] = mapped_column("analyzedAt", Timestamp)
+    failure_reason: Mapped[str | None] = mapped_column("failureReason", Text)
+    processing_started_at: Mapped[datetime | None] = mapped_column("processingStartedAt", Timestamp)
+    created_at: Mapped[datetime] = mapped_column("createdAt", Timestamp, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        "updatedAt", Timestamp, default=utcnow, onupdate=utcnow
+    )

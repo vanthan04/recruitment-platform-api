@@ -4,11 +4,10 @@ Same variable names and defaults as the NestJS API, so an existing ``.env``
 works unchanged. As there, a blank value (``KEY=`` in a ``.env`` template)
 means "not set" for optional variables instead of failing the boot.
 
-Only what the modules ported so far read is declared here; the AI/LLM
-variables are added with their module. The NestJS API's video-room (STUN/TURN,
-ROOM_PROVIDER) and monitoring variables are not read: online interviews use a
-Google Meet link and monitoring was dropped. (``extra="ignore"`` keeps the boot
-working while the old ``.env`` still carries them.)
+The NestJS API's video-room (STUN/TURN, ROOM_PROVIDER) and monitoring
+variables are not read: online interviews use a Google Meet link and
+monitoring was dropped. (``extra="ignore"`` keeps the boot working while the
+old ``.env`` still carries them.)
 """
 
 from __future__ import annotations
@@ -40,7 +39,18 @@ _OPTIONAL_STRINGS = (
     "supabase_s3_secret_key",
     "supabase_storage_bucket",
     "supabase_public_url_base",
+    "matching_ai_model",
+    "cv_analysis_ai_model",
+    "screening_ai_model",
+    "skill_suggestion_ai_model",
+    "job_draft_ai_model",
+    "anthropic_api_key",
+    "openai_api_key",
+    "google_api_key",
 )
+
+AiProvider = Literal["anthropic", "openai", "google"]
+_DEFAULT_AI_THROTTLE_LIMIT = 10
 
 
 class Settings(BaseSettings):
@@ -100,12 +110,57 @@ class Settings(BaseSettings):
 
     cv_max_file_size: int = Field(10 * 1024 * 1024)
 
+    # AI (LLM) capabilities. Each picks its own provider/model independently
+    # (e.g. matching on Claude while screening runs on GPT); a blank model
+    # means that provider's default. A capability's API key always comes from
+    # the provider-keyed variable. All optional, so the app boots without
+    # them; a capability that is not configured fails when it is called.
+    matching_ai_provider: AiProvider = "google"
+    matching_ai_model: str | None = None
+    cv_analysis_ai_provider: AiProvider = "google"
+    cv_analysis_ai_model: str | None = None
+    screening_ai_provider: AiProvider = "google"
+    screening_ai_model: str | None = None
+    skill_suggestion_ai_provider: AiProvider = "google"
+    skill_suggestion_ai_model: str | None = None
+    job_draft_ai_provider: AiProvider = "google"
+    job_draft_ai_model: str | None = None
+    anthropic_api_key: str | None = None
+    openai_api_key: str | None = None
+    google_api_key: str | None = None
+    # Shared across every capability; only provider/model differ per capability.
+    ai_temperature: float = Field(0.2, ge=0, le=1)
+    ai_request_timeout_ms: float = 30_000
+    ai_max_response_tokens: int = 4096
+    # Upper bound on how many deterministically-filtered candidates are ever
+    # sent to the LLM for one matching request.
+    ai_max_candidates: int = 30
+    # Safety-net cron batch size (see AnalyzePendingCvsCron).
+    ai_analysis_batch_size: int = 20
+    # How long a claimed-but-unfinished CV analysis is left alone before the
+    # cron re-claims it; well above AI_REQUEST_TIMEOUT_MS.
+    ai_analysis_claim_stale_minutes: float = 5
+    # Requests per minute per client on the AI routes (each one is a paid LLM call).
+    ai_throttle_limit: int = _DEFAULT_AI_THROTTLE_LIMIT
+
     @field_validator(*_OPTIONAL_STRINGS, mode="before")
     @classmethod
     def _blank_is_unset(cls, value: object) -> object:
         if isinstance(value, str) and value.strip() == "":
             return None
         return value
+
+    @field_validator("ai_throttle_limit", mode="before")
+    @classmethod
+    def _ai_throttle_limit(cls, value: object) -> object:
+        # `Number(process.env.AI_THROTTLE_LIMIT) || 10`: blank, unparsable or 0 -> 10.
+        try:
+            parsed = float(str(value).strip())
+        except ValueError:
+            return _DEFAULT_AI_THROTTLE_LIMIT
+        if parsed != parsed or parsed == 0:  # NaN or 0
+            return _DEFAULT_AI_THROTTLE_LIMIT
+        return int(parsed)
 
     @model_validator(mode="after")
     def _conditional_requirements(self) -> Settings:
