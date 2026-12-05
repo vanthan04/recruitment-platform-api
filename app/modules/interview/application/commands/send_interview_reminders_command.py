@@ -144,7 +144,6 @@ class SendInterviewRemindersHandler(
                         scheduled_at=interview.scheduled_at,
                         location=interview.location,
                         meeting_link=interview.meeting_link,
-                        use_room=interview.use_room,
                         note=interview.note,
                         now=now,
                         audience=audience,

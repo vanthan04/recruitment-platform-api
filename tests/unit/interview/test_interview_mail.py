@@ -48,13 +48,13 @@ class TestBuildInterviewEmail:
                 job_title="Backend Engineer",
                 scheduled_at=SCHEDULED_AT,
                 location="Office",
-                meeting_link="https://meet.test/x",
-                use_room=True,
+                meeting_link="https://meet.google.com/abc-defg-hij",
                 note="Bring CV",
             ),
         ).html
-        assert 'href="https://meet.test/x"' in html
-        assert "Lịch phỏng vấn" in html
+        assert 'href="https://meet.google.com/abc-defg-hij"' in html
+        # No in-platform room any more: nothing points the candidate at one.
+        assert "phòng video" not in html
         assert "Địa điểm phỏng vấn trực tiếp: Office" in html
         assert "Ghi chú: Bring CV" in html
 

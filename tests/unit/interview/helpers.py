@@ -61,7 +61,6 @@ def make_session(**overrides: Any) -> InterviewSession:
 def make_item(
     *,
     interview_id: str = "interview-1",
-    use_room: bool = False,
     application_status: str = "INTERVIEW",
     candidate_name: str | None = None,
     open_session_id: str | None = None,
@@ -70,8 +69,7 @@ def make_item(
     interview_fields: dict[str, Any] = {
         "id": interview_id,
         "scheduled_at": in_hours(1),
-        "use_room": use_room,
-        "location": None if use_room else "Office",
+        "location": "Office",
     }
     interview_fields.update(interview_overrides)
     return InterviewListItem(

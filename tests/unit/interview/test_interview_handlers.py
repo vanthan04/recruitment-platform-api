@@ -1,12 +1,10 @@
 """Port of the interview command/query handler specs: cancel, complete, mark-no-show,
-reschedule, schedule, start/end session, record-monitoring-consent,
-get-room-join-info and interview-queries."""
+reschedule, schedule, start/end session and interview-queries."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Any
-from unittest.mock import create_autospec
 
 import pytest
 
@@ -28,10 +26,6 @@ from app.modules.interview.application.commands.mark_interview_no_show_command i
     MarkInterviewNoShowCommand,
     MarkInterviewNoShowHandler,
 )
-from app.modules.interview.application.commands.record_monitoring_consent_command import (
-    RecordMonitoringConsentCommand,
-    RecordMonitoringConsentHandler,
-)
 from app.modules.interview.application.commands.reschedule_interview_command import (
     RescheduleInterviewCommand,
     RescheduleInterviewHandler,
@@ -46,18 +40,9 @@ from app.modules.interview.application.commands.start_interview_session_command 
     StartInterviewSessionCommand,
     StartInterviewSessionHandler,
 )
-from app.modules.interview.application.ports.interview_room_provider_port import (
-    IInterviewRoomProvider,
-    RoomJoinInfo,
-    RoomParticipantContext,
-)
 from app.modules.interview.application.queries.get_interview_query import (
     GetInterviewHandler,
     GetInterviewQuery,
-)
-from app.modules.interview.application.queries.get_room_join_info_query import (
-    GetRoomJoinInfoHandler,
-    GetRoomJoinInfoQuery,
 )
 from app.modules.interview.application.queries.list_interview_sessions_query import (
     ListInterviewSessionsHandler,
@@ -76,14 +61,12 @@ from app.modules.interview.domain.exceptions.interview_exceptions import (
     InterviewAlreadyScheduledException,
     InterviewApplicationNotFoundException,
     InterviewApplicationNotInterviewableException,
-    InterviewMonitoringNotAllowedException,
+    InterviewMeetingLinkNotGoogleMeetException,
     InterviewNotActionableException,
     InterviewNotFoundException,
-    InterviewRoomNotEnabledException,
     InterviewSessionAlreadyEndedException,
     InterviewSessionAlreadyOpenException,
     InterviewSessionNotFoundException,
-    InterviewSessionNotOpenException,
     InterviewTimeInPastException,
     InterviewViewNotAllowedException,
 )
@@ -230,6 +213,25 @@ class TestRecruiterCommands:
         assert result.status == InterviewStatus.RESCHEDULED
         ports.mail.send_email.assert_not_called()
 
+    async def test_reschedule_rejects_a_link_that_is_not_google_meet(self, ports: Ports) -> None:
+        ports.interviews.find_by_id.return_value = make_interview()
+        ports.applications.find_by_id.return_value = application()
+        ports.jobs.find_by_id.return_value = job()
+
+        handler = RescheduleInterviewHandler(
+            ports.interviews, ports.applications, ports.jobs, ports.users, ports.mail
+        )
+        with pytest.raises(InterviewMeetingLinkNotGoogleMeetException):
+            await handler.execute(
+                RescheduleInterviewCommand(
+                    "recruiter-1",
+                    "interview-1",
+                    RescheduleInterviewInput(meeting_link="https://zoom.us/j/1"),
+                )
+            )
+        ports.interviews.update.assert_not_called()
+        ports.mail.send_email.assert_not_called()
+
 
 # ─── ScheduleInterviewHandler ───────────────────────────────
 
@@ -274,10 +276,30 @@ class TestScheduleInterview:
         ports.interviews.save.assert_awaited()
         saved = ports.interviews.save.call_args.args[0]
         assert saved.created_by_id == "recruiter-1"
-        assert saved.use_room is False
+        assert saved.location == "Office"
         assert result.status == InterviewStatus.SCHEDULED
         options = ports.mail.send_email.call_args.args[0]
         assert options.subject == 'Bạn có lịch phỏng vấn cho vị trí "Backend Developer"'
+
+    @pytest.mark.usefixtures("shortlisted")
+    async def test_saves_a_google_meet_link_and_mails_it(
+        self, ports: Ports, handler: ScheduleInterviewHandler
+    ) -> None:
+        link = "https://meet.google.com/abc-defg-hij"
+        result = await handler.execute(self.command(location=None, meeting_link=link))
+
+        assert ports.interviews.save.call_args.args[0].meeting_link == link
+        assert result.meeting_link == link
+        assert f'href="{link}"' in ports.mail.send_email.call_args.args[0].html
+
+    @pytest.mark.usefixtures("shortlisted")
+    async def test_rejects_a_link_that_is_not_google_meet_before_saving(
+        self, ports: Ports, handler: ScheduleInterviewHandler
+    ) -> None:
+        with pytest.raises(InterviewMeetingLinkNotGoogleMeetException):
+            await handler.execute(self.command(meeting_link="https://zoom.us/j/1"))
+        ports.interviews.save.assert_not_called()
+        ports.mail.send_email.assert_not_called()
 
     @pytest.mark.usefixtures("shortlisted")
     async def test_rejects_a_second_active_interview_for_the_same_application(
@@ -486,156 +508,6 @@ class TestEndInterviewSession:
         with pytest.raises(InterviewSessionAlreadyEndedException):
             await handler.execute(self.command())
         ports.sessions.update.assert_not_called()
-
-
-class TestRecordMonitoringConsent:
-    @pytest.fixture
-    def session(self, ports: Ports) -> Any:
-        session = make_session()
-        ports.reads.find_item_by_id.return_value = make_item(use_room=True)
-        ports.sessions.find_open_by_interview_id.return_value = session
-        return session
-
-    @pytest.fixture
-    def handler(self, ports: Ports, session: Any) -> RecordMonitoringConsentHandler:
-        return RecordMonitoringConsentHandler(ports.reads, ports.sessions)
-
-    @staticmethod
-    async def run(
-        handler: RecordMonitoringConsentHandler, user_id: str = "candidate-1", version: str = "v1"
-    ) -> Any:
-        return await handler.execute(
-            RecordMonitoringConsentCommand(user_id, "interview-1", version)
-        )
-
-    async def test_records_the_candidate_consent_on_the_open_session(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler
-    ) -> None:
-        result = await self.run(handler)
-
-        assert result.session_id == "session-1"
-        assert result.notice_version == "v1"
-        assert isinstance(result.consented_at, datetime)
-        assert ports.sessions.update.call_args.args[0].monitoring_notice_version == "v1"
-
-    async def test_keeps_the_original_consent_under_the_same_notice(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler, session: Any
-    ) -> None:
-        first = datetime(2026, 11, 9, 10, 0)
-        session.record_monitoring_consent("v1", first)
-
-        result = await self.run(handler, "candidate-1", "v1")
-
-        assert result.consented_at == first
-        assert result.notice_version == "v1"
-        ports.sessions.update.assert_not_called()
-
-    async def test_records_a_new_consent_for_a_different_notice_version(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler, session: Any
-    ) -> None:
-        first = utcnow() - timedelta(minutes=1)
-        session.record_monitoring_consent("v1", first)
-
-        result = await self.run(handler, "candidate-1", "v2")
-
-        assert result.notice_version == "v2"
-        assert result.consented_at > first
-        assert ports.sessions.update.await_count == 1
-
-    async def test_refuses_the_recruiter(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler
-    ) -> None:
-        with pytest.raises(InterviewMonitoringNotAllowedException):
-            await self.run(handler, "recruiter-1")
-        ports.sessions.update.assert_not_called()
-
-    async def test_refuses_a_non_participant(self, handler: RecordMonitoringConsentHandler) -> None:
-        with pytest.raises(InterviewAccessNotAllowedException):
-            await self.run(handler, "stranger")
-
-    async def test_refuses_an_interview_not_held_in_the_platform_room(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler
-    ) -> None:
-        ports.reads.find_item_by_id.return_value = make_item(use_room=False)
-        with pytest.raises(InterviewRoomNotEnabledException):
-            await self.run(handler)
-
-    async def test_refuses_when_no_session_is_open(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler
-    ) -> None:
-        ports.sessions.find_open_by_interview_id.return_value = None
-        with pytest.raises(InterviewSessionNotOpenException):
-            await self.run(handler)
-
-    async def test_throws_not_found_for_an_unknown_interview(
-        self, ports: Ports, handler: RecordMonitoringConsentHandler
-    ) -> None:
-        ports.reads.find_item_by_id.return_value = None
-        with pytest.raises(InterviewNotFoundException):
-            await self.run(handler)
-
-
-# ─── Queries ────────────────────────────────────────────────
-
-
-class TestGetRoomJoinInfo:
-    @pytest.fixture
-    def provider(self) -> Any:
-        provider = create_autospec(IInterviewRoomProvider, instance=True)
-        provider.issue_join_info.return_value = RoomJoinInfo(provider="p2p", ice_servers=[])
-        return provider
-
-    @pytest.fixture
-    def handler(self, ports: Ports, provider: Any) -> GetRoomJoinInfoHandler:
-        ports.reads.find_item_by_id.return_value = make_item(use_room=True)
-        ports.sessions.find_open_by_interview_id.return_value = make_session()
-        return GetRoomJoinInfoHandler(ports.reads, ports.sessions, provider)
-
-    @pytest.mark.parametrize(
-        ("user_id", "role"), [("candidate-1", "CANDIDATE"), ("recruiter-1", "RECRUITER")]
-    )
-    async def test_issues_join_info_to_a_participant(
-        self, handler: GetRoomJoinInfoHandler, provider: Any, user_id: str, role: str
-    ) -> None:
-        result = await handler.execute(GetRoomJoinInfoQuery(user_id, "interview-1"))
-
-        assert result.to_dict() == {
-            "sessionId": "session-1",
-            "join": {"provider": "p2p", "iceServers": []},
-        }
-        provider.issue_join_info.assert_awaited_with(
-            RoomParticipantContext(interview_id="interview-1", user_id=user_id, role=role)
-        )
-
-    async def test_rejects_a_non_participant_without_issuing_anything(
-        self, handler: GetRoomJoinInfoHandler, provider: Any
-    ) -> None:
-        with pytest.raises(InterviewAccessNotAllowedException):
-            await handler.execute(GetRoomJoinInfoQuery("stranger", "interview-1"))
-        provider.issue_join_info.assert_not_called()
-
-    async def test_throws_not_found_for_an_unknown_interview(
-        self, ports: Ports, handler: GetRoomJoinInfoHandler
-    ) -> None:
-        ports.reads.find_item_by_id.return_value = None
-        with pytest.raises(InterviewNotFoundException):
-            await handler.execute(GetRoomJoinInfoQuery("candidate-1", "nope"))
-
-    async def test_rejects_an_interview_that_does_not_use_the_room(
-        self, ports: Ports, handler: GetRoomJoinInfoHandler, provider: Any
-    ) -> None:
-        ports.reads.find_item_by_id.return_value = make_item(use_room=False)
-        with pytest.raises(InterviewRoomNotEnabledException):
-            await handler.execute(GetRoomJoinInfoQuery("candidate-1", "interview-1"))
-        provider.issue_join_info.assert_not_called()
-
-    async def test_rejects_while_no_session_is_open(
-        self, ports: Ports, handler: GetRoomJoinInfoHandler, provider: Any
-    ) -> None:
-        ports.sessions.find_open_by_interview_id.return_value = None
-        with pytest.raises(InterviewSessionNotOpenException):
-            await handler.execute(GetRoomJoinInfoQuery("candidate-1", "interview-1"))
-        provider.issue_join_info.assert_not_called()
 
 
 class TestGetInterview:

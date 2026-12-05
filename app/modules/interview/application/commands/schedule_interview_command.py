@@ -46,7 +46,6 @@ class ScheduleInterviewInput:
     """ISO-8601, as the client sent it."""
     location: str | None = None
     meeting_link: str | None = None
-    use_room: bool | None = None
     note: str | None = None
     duration_minutes: int | None = None
 
@@ -102,12 +101,11 @@ class ScheduleInterviewHandler(ICommandHandler[ScheduleInterviewCommand, Intervi
         if any(i.is_active() for i in existing):
             raise InterviewAlreadyScheduledException()
 
-        interview = InterviewSchedule(
+        interview = InterviewSchedule.create(
             job_application_id=input.job_application_id,
             scheduled_at=scheduled_at,
             location=input.location,
             meeting_link=input.meeting_link,
-            use_room=input.use_room or False,
             note=input.note,
             duration_minutes=input.duration_minutes,
             created_by_id=command.recruiter_id,
@@ -130,7 +128,6 @@ class ScheduleInterviewHandler(ICommandHandler[ScheduleInterviewCommand, Intervi
                     scheduled_at=saved.scheduled_at,
                     location=saved.location,
                     meeting_link=saved.meeting_link,
-                    use_room=saved.use_room,
                     note=saved.note,
                 ),
             ),

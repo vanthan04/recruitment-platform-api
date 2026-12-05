@@ -36,6 +36,8 @@ class InterviewScheduleModel(Base):
     duration_minutes: Mapped[int | None] = mapped_column("durationMinutes", Integer)
     location: Mapped[str | None] = mapped_column(Text)
     meeting_link: Mapped[str | None] = mapped_column("meetingLink", Text)
+    # Kept because the schema (Prisma migrations) still has it; no longer used:
+    # online interviews are a Google Meet link, there is no in-platform room.
     use_room: Mapped[bool] = mapped_column("useRoom", Boolean, default=False)
     note: Mapped[str | None] = mapped_column(Text)
     status: Mapped[InterviewStatusColumn] = mapped_column(
@@ -67,5 +69,6 @@ class InterviewSessionModel(Base):
     started_by_id: Mapped[str | None] = mapped_column(
         "startedById", Text, ForeignKey("users.id", ondelete="SET NULL")
     )
+    # Kept because the schema still has them; monitoring was dropped, never written.
     monitoring_consent_at: Mapped[datetime | None] = mapped_column("monitoringConsentAt", Timestamp)
     monitoring_notice_version: Mapped[str | None] = mapped_column("monitoringNoticeVersion", Text)

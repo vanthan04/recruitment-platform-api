@@ -1,9 +1,9 @@
 """The Socket.IO server shared by every realtime gateway — the counterpart of
 NestJS's IoAdapter (common/adapters/socket-io.adapter.ts).
 
-One server, one namespace per gateway (``/ws`` chat, later ``/rtc`` and
-``/monitor``), served at the default ``/socket.io/`` path next to the REST API
-(see ``with_realtime`` in bootstrap). CORS follows the same CORS_ORIGIN rule as
+One server, one namespace per gateway (today only ``/ws``, chat), served at
+the default ``/socket.io/`` path next to the REST API (see ``with_realtime``
+in bootstrap). CORS follows the same CORS_ORIGIN rule as
 the HTTP server.
 """
 

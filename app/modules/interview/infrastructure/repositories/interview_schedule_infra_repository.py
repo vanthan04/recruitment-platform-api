@@ -2,14 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from app.common.events.event_bus import EventBus
 from app.modules.interview.domain.entities.interview_schedule import InterviewSchedule
 from app.modules.interview.domain.repositories.interview_schedule_repository import (
     IInterviewScheduleRepository,
-)
-from app.modules.interview.infrastructure.events.interview_room_closed_event import (
-    INTERVIEW_ROOM_CLOSED_EVENT,
-    InterviewRoomClosedEvent,
 )
 from app.modules.interview.infrastructure.persistence.mappers.interview_mappers import (
     InterviewScheduleMapper,
@@ -20,11 +15,8 @@ from app.modules.interview.infrastructure.persistence.sqlalchemy.interview_sched
 
 
 class InterviewScheduleInfraRepository(IInterviewScheduleRepository):
-    def __init__(
-        self, schedule_sqlalchemy: InterviewScheduleSqlAlchemyRepository, event_bus: EventBus
-    ) -> None:
+    def __init__(self, schedule_sqlalchemy: InterviewScheduleSqlAlchemyRepository) -> None:
         self._schedules = schedule_sqlalchemy
-        self._events = event_bus
 
     async def find_by_id(self, id: str) -> InterviewSchedule | None:
         raw = await self._schedules.find_by_id(id)
@@ -51,8 +43,4 @@ class InterviewScheduleInfraRepository(IInterviewScheduleRepository):
         raw = await self._schedules.update(
             interview.id, InterviewScheduleMapper.to_persistence(interview)
         )
-        # A finished/cancelled interview had its open session closed in the same
-        # transaction (see InterviewScheduleSqlAlchemyRepository.update) — tell the room.
-        if not interview.is_active():
-            self._events.emit(INTERVIEW_ROOM_CLOSED_EVENT, InterviewRoomClosedEvent(interview.id))
         return InterviewScheduleMapper.to_domain(raw)

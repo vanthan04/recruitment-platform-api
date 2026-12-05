@@ -36,7 +36,7 @@ from app.modules.auth.presentation.dtos.auth_dtos import (
     VerifyEmailDto,
 )
 
-# Realtime socket handshakes (chat, video room, monitoring) authenticate by
+# Realtime socket handshakes (the chat namespace) authenticate by
 # reading this cookie: a browser cannot attach an Authorization header to a WS
 # handshake. REST calls keep using the JSON-body access_token as a Bearer
 # header; this cookie is additive. It is NOT the frontend BFF's own session

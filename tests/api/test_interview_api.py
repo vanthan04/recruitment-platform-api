@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from typing import Any
-from unittest.mock import create_autospec
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,11 +12,6 @@ from fastapi.testclient import TestClient
 from app.common.enums.permission import Permission
 from app.common.enums.user_role import UserRole
 from app.common.utils.time import utcnow
-from app.modules.interview.application.ports.interview_room_provider_port import (
-    IceServer,
-    IInterviewRoomProvider,
-    RoomJoinInfo,
-)
 from app.modules.interview.domain.repositories.interview_read_repository import (
     PaginatedInterviewItems,
 )
@@ -35,6 +29,7 @@ from tests.unit.interview.helpers import (
 
 from .conftest import GRANTS, bearer
 
+MEET = "https://meet.google.com/abc-defg-hij"
 BASE = "/api/v1/interviews"
 APPLICATION_ID = "22222222-2222-4222-8222-222222222222"
 CREATED = datetime(2026, 1, 1)
@@ -60,7 +55,6 @@ def interview_grants() -> Iterator[None]:
 class Api(Ports):
     def __init__(self) -> None:
         super().__init__()
-        self.rooms = create_autospec(IInterviewRoomProvider, instance=True)
 
         async def save(interview: Any) -> Any:
             interview.id = INTERVIEW_ID
@@ -100,7 +94,6 @@ def api(client: TestClient) -> Api:
         (IInterviewMailPort, a.mail),
         (IInterviewReadRepository, a.reads),
         (IInterviewSessionRepository, a.sessions),
-        (IInterviewRoomProvider, a.rooms),
     ):
         container.override(key, mock)
     return a
@@ -128,7 +121,7 @@ def test_schedule(client: TestClient, api: Api) -> None:
 
     response = client.post(
         BASE,
-        json={"jobApplicationId": APPLICATION_ID, "scheduledAt": in_a_day(), "useRoom": True},
+        json={"jobApplicationId": APPLICATION_ID, "scheduledAt": in_a_day(), "meetingLink": MEET},
         headers=recruiter(),
     )
 
@@ -142,7 +135,6 @@ def test_schedule(client: TestClient, api: Api) -> None:
         "durationMinutes",
         "location",
         "meetingLink",
-        "useRoom",
         "note",
         "status",
         "createdById",
@@ -150,7 +142,7 @@ def test_schedule(client: TestClient, api: Api) -> None:
         "updatedAt",
     ]
     assert body["data"]["status"] == "SCHEDULED"
-    assert body["data"]["useRoom"] is True
+    assert body["data"]["meetingLink"] == MEET
     assert body["data"]["createdAt"] == "2026-01-01T00:00:00.000Z"
     api.mail.send_email.assert_awaited_once()
 
@@ -182,6 +174,42 @@ def test_schedule_rejects_unknown_properties(client: TestClient, api: Api) -> No
     response = client.post(
         BASE,
         json={"jobApplicationId": APPLICATION_ID, "scheduledAt": in_a_day(), "hack": 1},
+        headers=recruiter(),
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "VALIDATION_ERROR"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://zoom.us/j/123",
+        "http://meet.google.com/abc-defg-hij",
+        "https://meet.google.com.evil.example/abc",
+        "https://meet.google.com/",
+    ],
+)
+def test_schedule_rejects_a_link_that_is_not_google_meet(
+    client: TestClient, api: Api, link: str
+) -> None:
+    api.applications.find_by_id.return_value = application("SHORTLISTED", id=APPLICATION_ID)
+    api.jobs.find_by_id.return_value = job()
+
+    response = client.post(
+        BASE,
+        json={"jobApplicationId": APPLICATION_ID, "scheduledAt": in_a_day(), "meetingLink": link},
+        headers=recruiter(),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "INTERVIEW_MEETING_LINK_NOT_GOOGLE_MEET"
+    api.interviews.save.assert_not_awaited()
+
+
+def test_schedule_no_longer_accepts_use_room(client: TestClient, api: Api) -> None:
+    response = client.post(
+        BASE,
+        json={"jobApplicationId": APPLICATION_ID, "scheduledAt": in_a_day(), "useRoom": True},
         headers=recruiter(),
     )
     assert response.status_code == 400
@@ -353,6 +381,17 @@ def test_reschedule(client: TestClient, api: Api) -> None:
 
 
 @pytest.mark.usefixtures("owned")
+def test_reschedule_rejects_a_link_that_is_not_google_meet(client: TestClient, api: Api) -> None:
+    response = client.patch(
+        f"{BASE}/{INTERVIEW_ID}", json={"meetingLink": "https://zoom.us/j/1"}, headers=recruiter()
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "INTERVIEW_MEETING_LINK_NOT_GOOGLE_MEET"
+    api.interviews.update.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("owned")
 def test_cancel_twice(client: TestClient, api: Api) -> None:
     api.interviews.find_by_id.return_value = make_interview(
         id=INTERVIEW_ID, status=InterviewStatus.CANCELLED
@@ -367,7 +406,7 @@ def test_candidate_cannot_cancel(client: TestClient, api: Api) -> None:
     assert response.status_code == 403
 
 
-# ─── Sessions and the room ──────────────────────────────────
+# ─── Sessions ───────────────────────────────────────────────
 
 
 def test_start_session(client: TestClient, api: Api) -> None:
@@ -384,7 +423,6 @@ def test_start_session(client: TestClient, api: Api) -> None:
         "startedAt",
         "endedAt",
         "startedById",
-        "monitoringConsentAt",
         "status",
     ]
     assert body["data"]["status"] == "IN_PROGRESS"
@@ -426,28 +464,7 @@ def test_end_session(client: TestClient, api: Api) -> None:
     assert body["data"]["status"] == "ENDED"
 
 
-def test_join_room_returns_200_with_the_ice_servers(client: TestClient, api: Api) -> None:
-    api.reads.find_item_by_id.return_value = make_item(interview_id=INTERVIEW_ID, use_room=True)
-    api.sessions.find_open_by_interview_id.return_value = make_session(interview_id=INTERVIEW_ID)
-    api.rooms.issue_join_info.return_value = RoomJoinInfo(
-        provider="p2p", ice_servers=[IceServer(urls=["stun:s:3478"])]
-    )
-
+def test_the_in_platform_room_is_gone(client: TestClient, api: Api) -> None:
+    # Online interviews are a Google Meet link; there is no room to join.
     response = client.post(f"{BASE}/{INTERVIEW_ID}/room/join", headers=candidate())
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["message"] == "Room credentials issued"
-    assert body["data"] == {
-        "sessionId": "session-1",
-        "join": {"provider": "p2p", "iceServers": [{"urls": ["stun:s:3478"]}]},
-    }
-
-
-def test_join_room_for_an_in_person_interview(client: TestClient, api: Api) -> None:
-    api.reads.find_item_by_id.return_value = make_item(interview_id=INTERVIEW_ID)
-
-    response = client.post(f"{BASE}/{INTERVIEW_ID}/room/join", headers=candidate())
-
-    assert response.status_code == 400
-    assert response.json()["code"] == "INTERVIEW_ROOM_NOT_ENABLED"
+    assert response.status_code == 404

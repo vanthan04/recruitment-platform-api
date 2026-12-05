@@ -12,7 +12,6 @@ class InterviewResponseDto(ResponseModel):
     duration_minutes: int | None
     location: str | None
     meeting_link: str | None
-    use_room: bool
     note: str | None
     status: str
     created_by_id: str | None

@@ -31,9 +31,6 @@ from app.modules.interview.application.commands.start_interview_session_command 
     StartInterviewSessionCommand,
 )
 from app.modules.interview.application.queries.get_interview_query import GetInterviewQuery
-from app.modules.interview.application.queries.get_room_join_info_query import (
-    GetRoomJoinInfoQuery,
-)
 from app.modules.interview.application.queries.list_interview_sessions_query import (
     ListInterviewSessionsQuery,
 )
@@ -181,17 +178,6 @@ async def list_sessions(id: str, me: CurrentUser, query_bus: QueryBus = Inject(Q
 async def start_session(id: str, me: CurrentUser, command_bus: CommandBus = Inject(CommandBus)):
     result = await command_bus.execute(StartInterviewSessionCommand(me.id, id))
     return ApiResponse.ok(result, "Interview session started")
-
-
-@controller.post(
-    "/{id}/room/join",
-    status_code=200,
-    permissions=[Permission.INTERVIEW_READ],
-    summary="Credentials for the interview video room (participants only, needs an open session)",
-)
-async def join_room(id: str, me: CurrentUser, query_bus: QueryBus = Inject(QueryBus)):
-    result = await query_bus.execute(GetRoomJoinInfoQuery(me.id, id))
-    return ApiResponse.ok(result.to_dict(), "Room credentials issued")
 
 
 @controller.patch(

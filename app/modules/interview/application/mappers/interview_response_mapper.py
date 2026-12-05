@@ -21,7 +21,6 @@ def _fields(interview: InterviewSchedule) -> dict[str, object]:
         "duration_minutes": interview.duration_minutes,
         "location": interview.location,
         "meeting_link": interview.meeting_link,
-        "use_room": interview.use_room,
         "note": interview.note,
         "status": interview.status.value,
         "created_by_id": interview.created_by_id,
@@ -63,6 +62,5 @@ class InterviewDetailResponseMapper:
             started_at=session.started_at,
             ended_at=session.ended_at,
             started_by_id=session.started_by_id,
-            monitoring_consent_at=session.monitoring_consent_at,
             status="IN_PROGRESS" if session.is_open() else "ENDED",
         )

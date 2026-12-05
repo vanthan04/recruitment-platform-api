@@ -40,7 +40,6 @@ class RescheduleInterviewInput:
     scheduled_at: Any = UNSET
     location: Any = UNSET
     meeting_link: Any = UNSET
-    use_room: Any = UNSET
     note: Any = UNSET
     duration_minutes: Any = UNSET
 
@@ -90,7 +89,6 @@ class RescheduleInterviewHandler(ICommandHandler[RescheduleInterviewCommand, Int
             input.meeting_link,
             input.note,
             input.duration_minutes,
-            input.use_room,
         )
         saved = await self._interviews.update(interview)
 
@@ -107,7 +105,6 @@ class RescheduleInterviewHandler(ICommandHandler[RescheduleInterviewCommand, Int
                     scheduled_at=saved.scheduled_at,
                     location=saved.location,
                     meeting_link=saved.meeting_link,
-                    use_room=saved.use_room,
                     note=saved.note,
                 ),
             ),

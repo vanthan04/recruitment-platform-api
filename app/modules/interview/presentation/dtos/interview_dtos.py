@@ -48,7 +48,6 @@ def _text(field: str, max_len: int) -> list[Rule]:
 
 _DATE = "must be a valid ISO 8601 date string"
 
-_USE_ROOM: list[Rule] = [(is_boolean, "useRoom must be a boolean value")]
 _DURATION: list[Rule] = [
     (min_value(1), "durationMinutes must not be less than 1"),
     (is_int, "durationMinutes must be an integer number"),
@@ -70,11 +69,6 @@ class _InterviewDetailsDto(RequestDto):
     def _meeting_link(cls, v: Any) -> Any:
         return optional(v, _text("meetingLink", 500))
 
-    @field_validator("use_room", mode="before", check_fields=False)
-    @classmethod
-    def _use_room(cls, v: Any) -> Any:
-        return optional(v, _USE_ROOM)
-
     @field_validator("note", mode="before", check_fields=False)
     @classmethod
     def _note(cls, v: Any) -> Any:
@@ -91,7 +85,6 @@ class ScheduleInterviewDto(_InterviewDetailsDto):
     scheduled_at: str = Field(default=None, validate_default=True)  # type: ignore[assignment]
     location: str | None = None
     meeting_link: str | None = None
-    use_room: bool | None = None
     note: str | None = None
     duration_minutes: int | None = None
 
@@ -123,7 +116,6 @@ class ScheduleInterviewDto(_InterviewDetailsDto):
             scheduled_at=self.scheduled_at,
             location=self.location,
             meeting_link=self.meeting_link,
-            use_room=self.use_room,
             note=self.note,
             duration_minutes=int(self.duration_minutes)
             if self.duration_minutes is not None
@@ -135,7 +127,6 @@ class RescheduleInterviewDto(_InterviewDetailsDto):
     scheduled_at: str | None = None
     location: str | None = None
     meeting_link: str | None = None
-    use_room: bool | None = None
     note: str | None = None
     duration_minutes: int | None = None
 
@@ -184,15 +175,3 @@ class ListInterviewsDto(PageOptionsDto):
     @classmethod
     def _in_progress(cls, v: Any) -> Any:
         return optional(_query_bool(v), [(is_boolean, "inProgress must be a boolean value")])
-
-
-# ─── WebSocket payloads ─────────────────────────────────────
-
-
-class RoomJoinWsDto(RequestDto):
-    interview_id: str = Field(default=None, validate_default=True)  # type: ignore[assignment]
-
-    @field_validator("interview_id", mode="before")
-    @classmethod
-    def _interview_id(cls, v: Any) -> Any:
-        return check(v, [(is_uuid, "interviewId must be a UUID")])

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.common.domain.base_entity import BaseEntity
 from app.common.domain.unset import UNSET
@@ -11,6 +12,7 @@ from app.modules.interview.domain.exceptions.interview_exceptions import (
     CannotRescheduleCancelledInterviewException,
     InterviewAlreadyCancelledException,
     InterviewLocationOrMeetingLinkRequiredException,
+    InterviewMeetingLinkNotGoogleMeetException,
     InterviewNotActionableException,
     InterviewTimeInPastException,
 )
@@ -28,16 +30,38 @@ INTERVIEW_SHORT_NOTICE_REMINDER_LEAD = timedelta(hours=2)
 unless it was set up with no more notice than this, in which case everyone was
 told moments ago and a reminder would only be a duplicate."""
 
+GOOGLE_MEET_HOST = "meet.google.com"
+
+
+def is_google_meet_link(value: str) -> bool:
+    """``https://meet.google.com/<meeting>`` — online interviews are held on
+    Google Meet; the recruiter creates the meeting and pastes its link."""
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return False
+    return (
+        url.scheme == "https"
+        and url.hostname == GOOGLE_MEET_HOST
+        and url.username is None
+        and url.port is None
+        and url.path.strip("/") != ""
+    )
+
 
 @dataclass(kw_only=True)
 class InterviewSchedule(BaseEntity):
+    """Rows loaded from the database are taken as they are (older interviews
+    may predate the Google Meet rule, or have been held in the former
+    in-platform video room); the rules apply when an interview is created
+    (``create``) and to what a reschedule changes."""
+
     job_application_id: str
     scheduled_at: datetime
     duration_minutes: int | None = None
     location: str | None = None
     meeting_link: str | None = None
-    use_room: bool = False
-    """The interview is held in the platform's own video room."""
+    """A Google Meet link (``https://meet.google.com/...``)."""
     note: str | None = None
     status: InterviewStatus = InterviewStatus.SCHEDULED
     created_by_id: str | None = None
@@ -47,8 +71,14 @@ class InterviewSchedule(BaseEntity):
     """When the reminder for the current ``scheduled_at`` was sent; None = not
     yet. Reset on reschedule."""
 
-    def __post_init__(self) -> None:
-        self._ensure_location_or_meeting_link()
+    @classmethod
+    def create(cls, **fields: Any) -> InterviewSchedule:
+        """A new interview: it needs a location or a Google Meet link."""
+        interview = cls(**fields)
+        if interview.meeting_link:
+            _ensure_google_meet(interview.meeting_link)
+        interview._ensure_location_or_meeting_link()
+        return interview
 
     def reschedule(
         self,
@@ -57,7 +87,6 @@ class InterviewSchedule(BaseEntity):
         meeting_link: Any = UNSET,
         note: Any = UNSET,
         duration_minutes: Any = UNSET,
-        use_room: Any = UNSET,
     ) -> None:
         """Arguments left ``UNSET`` (``undefined``) keep their current value."""
         if self.status == InterviewStatus.CANCELLED:
@@ -66,6 +95,10 @@ class InterviewSchedule(BaseEntity):
             raise InterviewNotActionableException("rescheduled")
         if scheduled_at <= utcnow():
             raise InterviewTimeInPastException()
+        # Only a link being set now is checked, so an older interview can still
+        # be moved without re-entering its link.
+        if meeting_link is not UNSET and meeting_link:
+            _ensure_google_meet(meeting_link)
 
         self.scheduled_at = scheduled_at
         if location is not UNSET:
@@ -76,8 +109,6 @@ class InterviewSchedule(BaseEntity):
             self.note = note
         if duration_minutes is not UNSET:
             self.duration_minutes = duration_minutes
-        if use_room is not UNSET:
-            self.use_room = use_room
         self._ensure_location_or_meeting_link()
         self.status = InterviewStatus.RESCHEDULED
         # The reminder that went out (if any) was for the old time — the new
@@ -140,5 +171,10 @@ class InterviewSchedule(BaseEntity):
         return self.status in ACTIONABLE_STATUSES
 
     def _ensure_location_or_meeting_link(self) -> None:
-        if not self.location and not self.meeting_link and not self.use_room:
+        if not self.location and not self.meeting_link:
             raise InterviewLocationOrMeetingLinkRequiredException()
+
+
+def _ensure_google_meet(meeting_link: str) -> None:
+    if not is_google_meet_link(meeting_link):
+        raise InterviewMeetingLinkNotGoogleMeetException()

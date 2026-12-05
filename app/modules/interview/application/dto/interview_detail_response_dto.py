@@ -28,7 +28,5 @@ class InterviewSessionResponseDto(ResponseModel):
     started_at: datetime
     ended_at: datetime | None
     started_by_id: str | None
-    monitoring_consent_at: datetime | None
-    """When the candidate opted in to AI monitoring in this session; None = not monitored."""
     status: Literal["IN_PROGRESS", "ENDED"]
     """IN_PROGRESS while ended_at is None, otherwise ENDED."""

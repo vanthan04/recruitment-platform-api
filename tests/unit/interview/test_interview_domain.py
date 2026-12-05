@@ -10,12 +10,15 @@ import pytest
 
 from app.common.exceptions.domain_exception import BusinessRuleViolationException
 from app.common.utils.time import utcnow
-from app.modules.interview.domain.entities.interview_schedule import InterviewSchedule
+from app.modules.interview.domain.entities.interview_schedule import (
+    InterviewSchedule,
+    is_google_meet_link,
+)
 from app.modules.interview.domain.entities.interview_session import InterviewSession
 from app.modules.interview.domain.exceptions.interview_exceptions import (
     InterviewLocationOrMeetingLinkRequiredException,
+    InterviewMeetingLinkNotGoogleMeetException,
     InterviewSessionAlreadyEndedException,
-    InterviewSessionNotOpenException,
 )
 from app.modules.interview.domain.value_objects.interview_status import InterviewStatus
 from tests.unit.interview.helpers import in_hours
@@ -33,10 +36,10 @@ def make_interview(**overrides: Any) -> InterviewSchedule:
         "created_by_id": "recruiter-1",
     }
     fields.update(overrides)
-    return InterviewSchedule(**fields)
+    return InterviewSchedule.create(**fields)
 
 
-class TestConstructor:
+class TestCreate:
     def test_defaults_to_scheduled(self) -> None:
         assert make_interview().status == InterviewStatus.SCHEDULED
 
@@ -146,28 +149,80 @@ class TestDurationMinutes:
         assert interview.duration_minutes == 60
 
 
-class TestInPlatformRoom:
-    def test_defaults_use_room_to_false(self) -> None:
-        assert make_interview(location="Office").use_room is False
+class TestGoogleMeetLink:
+    @pytest.mark.parametrize(
+        "link",
+        [
+            "https://meet.google.com/abc-defg-hij",
+            "https://meet.google.com/abc-defg-hij?authuser=0",
+            "https://MEET.google.com/lookup/xyz",
+        ],
+    )
+    def test_accepts_google_meet_links(self, link: str) -> None:
+        assert is_google_meet_link(link) is True
+        assert make_interview(meeting_link=link).meeting_link == link
 
-    def test_accepts_the_room_as_the_only_where(self) -> None:
-        make_interview(meeting_link=None, use_room=True)
+    @pytest.mark.parametrize(
+        "link",
+        [
+            "https://zoom.us/j/123",
+            "http://meet.google.com/abc-defg-hij",
+            "https://meet.google.com",
+            "https://meet.google.com/",
+            "https://meet.google.com.evil.example/abc",
+            "https://evil.example/meet.google.com/abc",
+            "https://user@meet.google.com/abc",
+            "https://meet.google.com:8443/abc",
+            "javascript:alert(1)",
+            "meet.google.com/abc-defg-hij",
+        ],
+    )
+    def test_create_rejects_anything_else(self, link: str) -> None:
+        assert is_google_meet_link(link) is False
+        with pytest.raises(InterviewMeetingLinkNotGoogleMeetException):
+            make_interview(meeting_link=link)
 
-    def test_still_requires_some_where(self) -> None:
-        with pytest.raises(InterviewLocationOrMeetingLinkRequiredException):
-            make_interview(meeting_link=None)
+    def test_the_rejection_is_a_business_rule_violation(self) -> None:
+        with pytest.raises(BusinessRuleViolationException):
+            make_interview(meeting_link="https://zoom.us/j/1")
 
-    def test_reschedule_can_switch_the_room_on_and_leaves_it_alone_when_not_given(self) -> None:
+    def test_reschedule_rejects_a_new_link_that_is_not_google_meet(self) -> None:
+        interview = make_interview()
+        with pytest.raises(InterviewMeetingLinkNotGoogleMeetException):
+            interview.reschedule(in_hours(1), meeting_link="https://zoom.us/j/1")
+        assert interview.meeting_link == "https://meet.google.com/abc-defg-hij"
+        assert interview.status == InterviewStatus.SCHEDULED
+
+    def test_reschedule_accepts_a_new_google_meet_link(self) -> None:
         interview = make_interview(location="Office", meeting_link=None)
-        interview.reschedule(in_hours(1), use_room=True)
-        assert interview.use_room is True
-        interview.reschedule(in_hours(1))
-        assert interview.use_room is True
+        interview.reschedule(in_hours(1), meeting_link="https://meet.google.com/new-link-abc")
+        assert interview.meeting_link == "https://meet.google.com/new-link-abc"
+
+    def test_a_stored_legacy_link_loads_and_survives_a_reschedule_that_keeps_it(self) -> None:
+        # Rows saved before the Google Meet rule are loaded as they are.
+        interview = InterviewSchedule(
+            job_application_id="application-1",
+            scheduled_at=in_hours(24),
+            meeting_link="https://zoom.us/j/legacy",
+            created_by_id="recruiter-1",
+        )
+        interview.reschedule(in_hours(2), note="moved")
+        assert interview.meeting_link == "https://zoom.us/j/legacy"
+        assert interview.status == InterviewStatus.RESCHEDULED
+
+    def test_a_stored_row_without_any_where_still_loads(self) -> None:
+        # Interviews held in the former in-platform room have neither.
+        interview = InterviewSchedule(
+            job_application_id="application-1",
+            scheduled_at=in_hours(24),
+            created_by_id="recruiter-1",
+        )
+        assert interview.location is None and interview.meeting_link is None
 
     def test_reschedule_cannot_remove_the_last_where(self) -> None:
-        interview = make_interview(meeting_link=None, use_room=True)
+        interview = make_interview(location=None)
         with pytest.raises(InterviewLocationOrMeetingLinkRequiredException):
-            interview.reschedule(in_hours(1), use_room=False)
+            interview.reschedule(in_hours(1), meeting_link=None)
 
 
 # ─── Reminders ───────────────────────────────────────────────
@@ -276,8 +331,3 @@ class TestInterviewSession:
         with pytest.raises(InterviewSessionAlreadyEndedException):
             session.end(utcnow())
         assert session.ended_at == first
-
-    def test_monitoring_consent_cannot_be_recorded_on_an_ended_session(self) -> None:
-        session = InterviewSession(interview_id="i", ended_at=utcnow())
-        with pytest.raises(InterviewSessionNotOpenException):
-            session.record_monitoring_consent("v1")

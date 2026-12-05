@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from app.common.di.container import Container
-from app.common.events.event_bus import EventBus
 from app.common.module import CronJob, Module
 from app.modules.interview.application.commands.cancel_interview_command import (
     CancelInterviewHandler,
@@ -14,9 +13,6 @@ from app.modules.interview.application.commands.end_interview_session_command im
 )
 from app.modules.interview.application.commands.mark_interview_no_show_command import (
     MarkInterviewNoShowHandler,
-)
-from app.modules.interview.application.commands.record_monitoring_consent_command import (
-    RecordMonitoringConsentHandler,
 )
 from app.modules.interview.application.commands.reschedule_interview_command import (
     RescheduleInterviewHandler,
@@ -37,16 +33,10 @@ from app.modules.interview.application.jobs.send_interview_reminders_cron import
 from app.modules.interview.application.ports.application_lookup_port import (
     IInterviewApplicationLookupPort,
 )
-from app.modules.interview.application.ports.interview_room_provider_port import (
-    IInterviewRoomProvider,
-)
 from app.modules.interview.application.ports.job_lookup_port import IInterviewJobLookupPort
 from app.modules.interview.application.ports.mail_port import IInterviewMailPort
 from app.modules.interview.application.ports.user_lookup_port import IInterviewUserLookupPort
 from app.modules.interview.application.queries.get_interview_query import GetInterviewHandler
-from app.modules.interview.application.queries.get_room_join_info_query import (
-    GetRoomJoinInfoHandler,
-)
 from app.modules.interview.application.queries.list_interview_sessions_query import (
     ListInterviewSessionsHandler,
 )
@@ -70,13 +60,6 @@ from app.modules.interview.infrastructure.adapters.lookup_adapters import (
     InterviewJobLookupAdapter,
     InterviewMailAdapter,
     InterviewUserLookupAdapter,
-)
-from app.modules.interview.infrastructure.adapters.p2p_room_provider import (
-    P2pRoomProvider,
-    room_provider_factory,
-)
-from app.modules.interview.infrastructure.gateways.interview_room_gateway import (
-    InterviewRoomGateway,
 )
 from app.modules.interview.infrastructure.persistence.sqlalchemy.interview_read_sqlalchemy_repository import (  # noqa: E501
     InterviewReadSqlAlchemyRepository,
@@ -107,7 +90,6 @@ def _providers(container: Container) -> None:
     container.bind(InterviewReadSqlAlchemyRepository)
     container.bind(IInterviewScheduleRepository, InterviewScheduleInfraRepository)
     container.bind(IInterviewSessionRepository, InterviewSessionInfraRepository)
-    # Also read by the monitoring module's interview-access adapter.
     container.bind(IInterviewReadRepository, InterviewReadInfraRepository)
 
     container.bind(IInterviewApplicationLookupPort, InterviewApplicationLookupAdapter)
@@ -115,16 +97,7 @@ def _providers(container: Container) -> None:
     container.bind(IInterviewUserLookupPort, InterviewUserLookupAdapter)
     container.bind(IInterviewMailPort, InterviewMailAdapter)
 
-    container.bind(P2pRoomProvider)
-    container.bind_factory(IInterviewRoomProvider, room_provider_factory)
-
-    container.bind(InterviewRoomGateway)
     container.bind(SendInterviewRemindersCron)
-
-
-def _on_startup(container: Container) -> None:
-    # @OnEvent(...) registrations: session revoked and room closed.
-    container.resolve(InterviewRoomGateway).register(container.resolve(EventBus))
 
 
 interview_module = Module(
@@ -138,8 +111,6 @@ interview_module = Module(
         MarkInterviewNoShowHandler,
         StartInterviewSessionHandler,
         EndInterviewSessionHandler,
-        # Dispatched over the shared CommandBus by the monitoring gateway.
-        RecordMonitoringConsentHandler,
         SendInterviewRemindersHandler,
     ],
     query_handlers=[
@@ -147,7 +118,6 @@ interview_module = Module(
         ListMyInterviewsHandler,
         ListInterviewSessionsHandler,
         ListInterviewsByApplicationHandler,
-        GetRoomJoinInfoHandler,
     ],
     controllers=[interview_controller],
     cron_jobs=[
@@ -155,6 +125,4 @@ interview_module = Module(
             "send-interview-reminders", SendInterviewRemindersCron, SEND_INTERVIEW_REMINDERS_TRIGGER
         )
     ],
-    gateways=[InterviewRoomGateway],
-    on_startup=_on_startup,
 )

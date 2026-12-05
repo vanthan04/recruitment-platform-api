@@ -17,7 +17,6 @@ class InterviewScheduleMapper:
             duration_minutes=raw.duration_minutes,
             location=raw.location,
             meeting_link=raw.meeting_link,
-            use_room=raw.use_room,
             note=raw.note,
             status=InterviewStatus(raw.status),
             job_application_id=raw.job_application_id,
@@ -35,7 +34,6 @@ class InterviewScheduleMapper:
             "duration_minutes": interview.duration_minutes,
             "location": interview.location,
             "meeting_link": interview.meeting_link,
-            "use_room": interview.use_room,
             "note": interview.note,
             "status": interview.status.value,
             "job_application_id": interview.job_application_id,
@@ -53,8 +51,6 @@ class InterviewSessionMapper:
             started_at=raw.started_at,
             ended_at=raw.ended_at,
             started_by_id=raw.started_by_id,
-            monitoring_consent_at=raw.monitoring_consent_at,
-            monitoring_notice_version=raw.monitoring_notice_version,
             created_at=raw.created_at,
         )
 
@@ -66,6 +62,4 @@ class InterviewSessionMapper:
             "started_at": session.started_at,
             "ended_at": session.ended_at,
             "started_by_id": session.started_by_id,
-            "monitoring_consent_at": session.monitoring_consent_at,
-            "monitoring_notice_version": session.monitoring_notice_version,
         }

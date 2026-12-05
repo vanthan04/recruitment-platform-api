@@ -30,20 +30,13 @@ def format_date_time(value: datetime) -> str:
     )
 
 
-_ROOM_LINE = (
-    "<p>Phỏng vấn online ngay trên nền tảng: đăng nhập, mở mục <b>Lịch phỏng vấn</b>, "
-    "chọn buổi phỏng vấn này và vào phòng video.</p>"
-)
-
-
 @dataclass(frozen=True, kw_only=True)
 class InterviewMailParams:
     job_title: str
     scheduled_at: datetime
     location: str | None = None
     meeting_link: str | None = None
-    use_room: bool = False
-    """Held in the platform's own video room."""
+    """The interview's Google Meet link."""
     note: str | None = None
 
 
@@ -73,8 +66,6 @@ def build_interview_email(
     if params.meeting_link:
         link = params.meeting_link
         lines.append(f'<p>Link tham gia phỏng vấn online: <a href="{link}">{link}</a></p>')
-    if params.use_room:
-        lines.append(_ROOM_LINE)
     if params.location:
         lines.append(f"<p>Địa điểm phỏng vấn trực tiếp: {params.location}</p>")
     if params.note:
@@ -152,8 +143,6 @@ def build_interview_reminder_email(params: InterviewReminderParams) -> Interview
             if _HTTP_LINK.match(params.meeting_link)
             else f"<p>Link tham gia phỏng vấn online: {link}</p>"
         )
-    if params.use_room:
-        lines.append(_ROOM_LINE)
     if params.location:
         lines.append(f"<p>Địa điểm phỏng vấn trực tiếp: {escape_html(params.location)}</p>")
     if params.note:

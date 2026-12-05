@@ -25,7 +25,7 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, detection | monitoring, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, detection | `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; the notification module listens to the
@@ -41,16 +41,12 @@ other path reaches FastAPI. Modules list their namespaces in
 of the handshake, as before. Presence and rooms are in-process, which holds for
 the single-instance deployment.
 
-The interview module adds `/rtc`, the signaling namespace of the in-platform
-video room (self-hosted WebRTC: the server only authorizes and relays
-offers/answers/ICE candidates, media goes browser-to-browser). Join
-credentials come from `POST /interviews/:id/room/join`: public STUN from
-`STUN_URLS` (default Google's; empty for none), plus TURN with short-lived
-HMAC credentials when both `TURN_URLS` and `TURN_SECRET` (coturn
-`static-auth-secret`) are set; `TURN_CREDENTIAL_TTL_SECONDS` (default 3600)
-bounds their lifetime. `ROOM_PROVIDER` only accepts `p2p` for now. Ending a
-session, or completing/cancelling/no-showing the interview, closes the room
-for everyone through the `interview.room.closed` event. Interview reminders
+Online interviews take place on Google Meet: the recruiter pastes the
+meeting's link as `meetingLink`, and the API accepts only an
+`https://meet.google.com/...` link (anything else is a 400
+`INTERVIEW_MEETING_LINK_NOT_GOOGLE_MEET`). The API does not create the meeting
+and streams no media. Interview sessions (`POST /interviews/:id/sessions`, end)
+still record when an interview actually started and ended. Interview reminders
 are emailed by a cron every 15 minutes: about 24 hours before the start, or
 2 hours before for a short-notice booking, never for one booked within 2
 hours of its start.
@@ -157,3 +153,15 @@ Bug fixes made while porting. Each one changes a response the NestJS API returne
 - Query-string validation errors (`page`, `limit`, search filters) use
   pydantic wording; body validation keeps the class-validator codes.
 - Detection: an unsupported media type returns 415 even when no model is loaded.
+
+Changed by decision, not ported from the NestJS API:
+
+- Interviews: the in-platform video room is gone (`useRoom`, the `/rtc`
+  namespace, `POST /interviews/:id/room/join`, and the `STUN_URLS`/`TURN_*`/
+  `ROOM_PROVIDER` variables). An online interview is a Google Meet link, and
+  `meetingLink` must be one when it is set on create or reschedule. Stored
+  interviews with another link, or that used the room, still load; their
+  `useRoom` column stays in the schema but is no longer read or written.
+- The `monitoring` module (`/monitor` namespace, AI monitoring of the video
+  room) is not ported: without the room there is nothing to monitor. The
+  session's `monitoringConsentAt` is no longer returned.

@@ -63,8 +63,18 @@ class InterviewNotActionableException(BusinessRuleViolationException):
 class InterviewLocationOrMeetingLinkRequiredException(BusinessRuleViolationException):
     def __init__(self) -> None:
         super().__init__(
-            "Either location, meetingLink or the in-platform video room must be provided",
+            "Either location or meetingLink must be provided",
             "INTERVIEW_LOCATION_OR_LINK_REQUIRED",
+        )
+
+
+class InterviewMeetingLinkNotGoogleMeetException(BusinessRuleViolationException):
+    """Online interviews are held on Google Meet."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "meetingLink must be a Google Meet link (https://meet.google.com/...)",
+            "INTERVIEW_MEETING_LINK_NOT_GOOGLE_MEET",
         )
 
 
@@ -112,28 +122,4 @@ class InterviewSessionAlreadyEndedException(BusinessRuleViolationException):
     def __init__(self) -> None:
         super().__init__(
             "This interview session has already ended", "INTERVIEW_SESSION_ALREADY_ENDED"
-        )
-
-
-class InterviewRoomNotEnabledException(BusinessRuleViolationException):
-    def __init__(self) -> None:
-        super().__init__(
-            "This interview does not use the platform video room", "INTERVIEW_ROOM_NOT_ENABLED"
-        )
-
-
-class InterviewSessionNotOpenException(BusinessRuleViolationException):
-    def __init__(self) -> None:
-        super().__init__(
-            "Start the interview session before joining the room", "INTERVIEW_SESSION_NOT_OPEN"
-        )
-
-
-class InterviewMonitoringNotAllowedException(UnauthorizedDomainException):
-    """Only the candidate can turn on monitoring of their own webcam."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            "Only the candidate can start AI monitoring of their own camera",
-            "INTERVIEW_MONITORING_NOT_ALLOWED",
         )
