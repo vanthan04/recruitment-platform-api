@@ -16,6 +16,7 @@ from app.modules.chat.chat_module import chat_module
 from app.modules.company.company_module import company_module
 from app.modules.cv.cv_module import cv_module
 from app.modules.file_upload.file_upload_module import file_upload_module
+from app.modules.interview.interview_module import interview_module
 from app.modules.job.job_module import job_module
 from app.modules.job_alert.job_alert_module import job_alert_module
 from app.modules.mail.mail_module import mail_module
@@ -41,4 +42,5 @@ API_MODULES: list[Module] = [
     notification_module,
     job_alert_module,
     chat_module,
+    interview_module,
 ]

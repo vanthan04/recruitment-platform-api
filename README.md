@@ -25,7 +25,7 @@ ported.
 
 | Done | Not ported yet |
 |------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, detection | interview, monitoring, `ai` (API-side client of the detection service) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, detection | monitoring, `ai` (API-side client of the detection service) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; the notification module listens to the
@@ -40,6 +40,20 @@ other path reaches FastAPI. Modules list their namespaces in
 `@WebSocketGateway`); chat's `/ws` authenticates from the `access_token` cookie
 of the handshake, as before. Presence and rooms are in-process, which holds for
 the single-instance deployment.
+
+The interview module adds `/rtc`, the signaling namespace of the in-platform
+video room (self-hosted WebRTC: the server only authorizes and relays
+offers/answers/ICE candidates, media goes browser-to-browser). Join
+credentials come from `POST /interviews/:id/room/join`: public STUN from
+`STUN_URLS` (default Google's; empty for none), plus TURN with short-lived
+HMAC credentials when both `TURN_URLS` and `TURN_SECRET` (coturn
+`static-auth-secret`) are set; `TURN_CREDENTIAL_TTL_SECONDS` (default 3600)
+bounds their lifetime. `ROOM_PROVIDER` only accepts `p2p` for now. Ending a
+session, or completing/cancelling/no-showing the interview, closes the room
+for everyone through the `interview.room.closed` event. Interview reminders
+are emailed by a cron every 15 minutes: about 24 hours before the start, or
+2 hours before for a short-notice booking, never for one booked within 2
+hours of its start.
 
 Storage (S3 or Supabase Storage through its S3 API) goes through boto3. Only
 what the CV module needs is ported: `POST /files/upload` and its public-URL
@@ -80,7 +94,7 @@ Mapping of the NestJS building blocks:
 | `@Controller` + `@UseGuards` + `@RequirePermissions` | `Controller(...)` routes with `public=`, `permissions=`, `throttle=` |
 | class-validator DTOs | pydantic models + `app/common/validators/rules.py` (same messages and order) |
 | Prisma | SQLAlchemy 2 async (asyncpg); one session per repository call |
-| `@nestjs/schedule` | APScheduler in the API process (single worker): hourly job expiry, the 07:00 job-alert digest |
+| `@nestjs/schedule` | APScheduler in the API process (single worker): hourly job expiry, the 07:00 job-alert digest, interview reminders every 15 minutes |
 | `EventEmitter2` | `app/common/events/event_bus.py` |
 | `@WebSocketGateway` + `@SubscribeMessage` | `app/common/realtime/gateway.py`: `Gateway` + `@subscribe` (python-socketio) |
 

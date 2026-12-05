@@ -4,8 +4,8 @@ Same variable names and defaults as the NestJS API, so an existing ``.env``
 works unchanged. As there, a blank value (``KEY=`` in a ``.env`` template)
 means "not set" for optional variables instead of failing the boot.
 
-Only what the modules ported so far read is declared here; the AI/LLM,
-interview/TURN and monitoring variables are added with their modules.
+Only what the modules ported so far read is declared here; the AI/LLM and
+monitoring variables are added with their modules.
 (``extra="ignore"`` keeps the boot working while the old ``.env`` still
 carries them.)
 """
@@ -39,6 +39,8 @@ _OPTIONAL_STRINGS = (
     "supabase_s3_secret_key",
     "supabase_storage_bucket",
     "supabase_public_url_base",
+    "turn_urls",
+    "turn_secret",
 )
 
 
@@ -98,6 +100,16 @@ class Settings(BaseSettings):
     supabase_public_url_base: str | None = None
 
     cv_max_file_size: int = Field(10 * 1024 * 1024)
+
+    # Interview video room (self-hosted WebRTC: media browser-to-browser,
+    # signaling over the /rtc socket namespace). STUN is public; TURN is
+    # offered only when TURN_URLS and TURN_SECRET (coturn use-auth-secret) are
+    # both set. An empty STUN_URLS (``STUN_URLS=``) means no STUN at all.
+    room_provider: Literal["p2p"] = "p2p"
+    stun_urls: str = "stun:stun.l.google.com:19302"
+    turn_urls: str | None = None
+    turn_secret: str | None = None
+    turn_credential_ttl_seconds: int = Field(3600, ge=60)
 
     @field_validator(*_OPTIONAL_STRINGS, mode="before")
     @classmethod

@@ -28,6 +28,7 @@ from app.common.database.models.chat import (
     MessageModel,
 )
 from app.common.database.models.cv import CvModel
+from app.common.database.models.interview import InterviewScheduleModel, InterviewSessionModel
 from app.common.database.models.job import JobModel, JobSkillModel
 from app.common.database.models.notification import NotificationModel
 from app.common.database.models.rbac import PermissionModel, RoleModel, RolePermissionModel
@@ -43,6 +44,8 @@ __all__ = [
     "ConversationMemberModel",
     "ConversationModel",
     "CvModel",
+    "InterviewScheduleModel",
+    "InterviewSessionModel",
     "JobApplicationModel",
     "JobModel",
     "JobSkillModel",
