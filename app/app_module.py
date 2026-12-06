@@ -1,7 +1,6 @@
 """The API's module list: the counterpart of ``AppModule.imports``.
 
-Add a module here once it is ported. The detection module is deliberately
-not listed: it runs in its own process (``app/main_detection.py``).
+Add a module here once it is ported.
 """
 
 from __future__ import annotations

@@ -1,12 +1,9 @@
 [project]
 name = "recruitment-platform-api"
 version = "0.1.0"
-description = "IT recruitment platform backend (FastAPI) — API process + YOLO detection process in one codebase"
+description = "IT recruitment platform backend (FastAPI)"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
-# Dependencies of the API process only. The detection process needs the
-# `detection` extra on top (torch/ultralytics, several hundred MB), which the
-# API image never installs.
 dependencies = [
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.30,<1",
@@ -33,47 +30,18 @@ dependencies = [
     "mammoth>=1.8",
 ]
 
-[project.optional-dependencies]
-detection = [
-    "numpy>=1.26",
-    # Ultralytics depends on opencv-python itself; using the same package avoids two cv2 builds.
-    "opencv-python>=4.10,<5",
-    "ultralytics>=8.3,<9",
-    # Declared directly so the CPU-only source below applies to them.
-    "torch>=2.4",
-    "torchvision>=0.19",
-]
-
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
-# Lightweight detection test deps: the detection tests run against a fake
-# detector, so they need OpenCV/numpy but not torch.
-detection-test = ["numpy>=1.26", "opencv-python-headless>=4.10,<5"]
 
 [tool.uv]
 # A service, not a library: nothing to build or install as a package.
 package = false
-
-# On Linux (the Docker image) take torch from PyTorch's CPU index: the default
-# PyPI wheels for Linux bundle CUDA (several GB). Windows/macOS PyPI wheels are CPU already.
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
-
-[tool.uv.sources]
-torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = [
-    "model: needs ultralytics/torch and downloads the YOLO weights (set RUN_MODEL_TESTS=1)",
-    "detection: needs OpenCV/numpy (uv sync --group detection-test)",
-]
 
 [tool.ruff]
 line-length = 100

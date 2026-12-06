@@ -3,7 +3,7 @@
 # should be up at a time.
 #
 #   docker compose up -d postgres redis localstack   # infra only, run the API with uvicorn
-#   docker compose --profile app up -d --build       # infra + api + detection containers
+#   docker compose --profile app up -d --build       # infra + api container
 services:
   postgres:
     image: postgres:16-alpine
@@ -70,15 +70,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-
-  detection:
-    profiles: ["app"]
-    build:
-      context: .
-      dockerfile: Dockerfile.detection
-    env_file: .env
-    ports:
-      - "8000:8000"
 
 volumes:
   postgres_data:
