@@ -1,17 +1,11 @@
 # recruitment-platform-api
 
-FastAPI port of the NestJS backend (`recruitment-platform-be`), merged with the
-YOLO detection service (`recruitment-platform-ai`) into **one codebase that runs
-as two processes**:
+FastAPI port of the NestJS backend (`recruitment-platform-be`). One process:
+`uvicorn --factory app.main_api:create_app` on port 8080, image `Dockerfile.api`.
 
-| Process   | Entrypoint                                           | Port | Image                  |
-|-----------|------------------------------------------------------|------|------------------------|
-| API       | `uvicorn --factory app.main_api:create_app`          | 8080 | `Dockerfile.api`       |
-| Detection | `uvicorn --factory app.main_detection:create_detection_app` | 8000 | `Dockerfile.detection` |
-
-The detection process is kept separate so the API image never ships
-torch/ultralytics, and a slow inference can never block API requests. The API
-reaches it server-to-server (`AI_SERVICE_URL` + `AI_SERVICE_TOKEN`), as before.
+The YOLO detection service (`recruitment-platform-ai`) is not part of it: it
+only served AI monitoring of the in-platform video room, and both are gone
+(interviews use Google Meet).
 
 The HTTP contract matches the NestJS API, so the frontend does not change:
 `/api/v1` prefix, the `{success, message, code, data, metadata, timestamp}`
@@ -25,7 +19,7 @@ switch-over.
 
 | Done | Not ported (by decision) |
 |------|--------------------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, ai, detection | `monitoring` (see the differences below) |
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, ai | `monitoring`, detection (see the differences below) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; the notification module listens to the
@@ -92,7 +86,7 @@ Same Clean Architecture / DDD layout as the NestJS repo:
 
 ```
 app/
-├── main_api.py / main_detection.py   # process entrypoints
+├── main_api.py                      # process entrypoint
 ├── bootstrap.py                      # builds the API app (≈ bootstrap.ts + AppModule)
 ├── app_module.py                     # API_MODULES list (≈ AppModule.imports)
 ├── common/                           # config, cqrs, di, guards, filters, validators, …
@@ -117,6 +111,11 @@ Mapping of the NestJS building blocks:
 | `EventEmitter2` | `app/common/events/event_bus.py` |
 | `@WebSocketGateway` + `@SubscribeMessage` | `app/common/realtime/gateway.py`: `Gateway` + `@subscribe` (python-socketio) |
 
+## Deploy
+
+Production runs on one AWS EC2 instance (Docker Compose: API + Redis + Caddy),
+deployed by GitHub Actions through ECR and SSM: see [DEPLOY.md](DEPLOY.md).
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or 3.13.
@@ -130,28 +129,18 @@ uv run uvicorn --factory app.main_api:create_app --reload --port 8080
 
 Swagger UI is at `http://localhost:8080/api/v1/docs` (JSON at `/api/v1/docs-json`).
 
-Detection process (pulls torch/ultralytics, CPU build on Linux):
-
-```bash
-uv sync --extra detection
-uv run uvicorn --factory app.main_detection:create_detection_app --port 8000
-```
-
-Both processes in containers: `docker compose --profile app up -d --build`.
+The API in a container too: `docker compose --profile app up -d --build`.
 
 ## Tests and lint
 
 ```bash
-uv sync --group detection-test        # OpenCV/numpy for the detection tests (no torch)
-uv run pytest                         # unit + API contract + detection tests
-RUN_MODEL_TESTS=1 uv run pytest tests/detection/test_model_smoke.py   # real YOLO weights
+uv run pytest                         # unit + API contract tests
 uv run ruff format app tests && uv run ruff check app tests
 ```
 
 - `tests/unit/`: domain and handler tests with mocked ports (ported from the NestJS specs).
 - `tests/api/`: the whole app through `TestClient`, with repositories replaced via
   `app.state.container.override(...)`. No database or Redis needed.
-- `tests/detection/`: the detection service's original tests, against a fake detector.
 
 Integration against a real Postgres/Redis (the NestJS `test:e2e` equivalent) is
 not set up yet.
@@ -175,7 +164,6 @@ Bug fixes made while porting. Each one changes a response the NestJS API returne
 - The throttler fails open (allows the request) when Redis is unreachable.
 - Query-string validation errors (`page`, `limit`, search filters) use
   pydantic wording; body validation keeps the class-validator codes.
-- Detection: an unsupported media type returns 415 even when no model is loaded.
 - CV analysis records the model that actually ran (`CV_ANALYSIS_AI_MODEL`, or
   the provider's default) in `cv_analyses.model`. NestJS recorded an
   undeclared `AI_MODEL` setting (default `claude-sonnet-5`), even on Gemini.
@@ -193,3 +181,5 @@ Changed by decision, not ported from the NestJS API:
 - The `monitoring` module (`/monitor` namespace, AI monitoring of the video
   room) is not ported: without the room there is nothing to monitor. The
   session's `monitoringConsentAt` is no longer returned.
+- The YOLO detection service is not part of this codebase either: it only
+  served the monitoring module.

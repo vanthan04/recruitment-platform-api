@@ -25,9 +25,6 @@ Vì vậy chỉ được chạy **đúng một container `api`**. Hai replica s�
 lần và tách người dùng chat ra hai process. Muốn scale ngang thì trước hết phải
 tách cron ra và cho Socket.IO dùng Redis adapter.
 
-Process detection (`Dockerfile.detection`) **không cần deploy**: từ khi bỏ
-monitoring, API không còn gọi tới nó.
-
 ## 1. Chuẩn bị AWS (một lần)
 
 1. **ECR**: tạo repository, ví dụ `recruitment-platform-api` (bật scan on push
@@ -35,8 +32,7 @@ monitoring, API không còn gọi tới nó.
 2. **IAM role cho EC2** (instance profile), gắn hai managed policy:
    - `AmazonSSMManagedInstanceCore` (để CI chạy lệnh qua SSM, không cần SSH);
    - `AmazonEC2ContainerRegistryReadOnly` (để `deploy.sh` pull image).
-3. **EC2**: Amazon Linux 2023, `t3.small` (2 GB RAM) là đủ vì image không có
-   torch; ổ gp3 20 GB. Gắn instance profile ở bước 2 và một **Elastic IP**.
+3. **EC2**: Amazon Linux 2023, `t3.small` (2 GB RAM) là đủ; ổ gp3 20 GB. Gắn instance profile ở bước 2 và một **Elastic IP**.
    Security group chỉ mở **80 và 443** từ Internet (80 để Let's Encrypt cấp
    chứng chỉ và chuyển sang HTTPS). Không cần mở 22: vào máy bằng SSM Session
    Manager.
@@ -221,7 +217,7 @@ Tuỳ chọn: ở Settings → Environments → `production`, bật "Required re
 
 Mỗi push lên `main`:
 
-1. `test`: `ruff format --check`, `ruff check`, `pytest` (gồm test detection).
+1. `test`: `ruff format --check`, `ruff check`, `pytest`.
 2. `build`: build `Dockerfile.api`, push `<registry>/<repo>:<commit-sha>` lên ECR.
 3. `deploy`: SSM chạy `deploy.sh <image>` trên instance. Script pull image, chỉ
    khởi động lại container `api`, đợi healthcheck `/api/v1/healthcheck`, ghi

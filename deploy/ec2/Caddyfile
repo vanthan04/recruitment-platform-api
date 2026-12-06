@@ -1,0 +1,18 @@
+# API_DOMAIN comes from .env (e.g. api.example.com). Its DNS A record must point
+# at the instance's Elastic IP before the first start, or the certificate
+# request fails.
+{$API_DOMAIN} {
+	encode gzip
+
+	# The request body limit sits in the API (CV / generic upload sizes); keep
+	# the proxy's above the largest of them.
+	request_body {
+		max_size 20MB
+	}
+
+	# Caddy proxies WebSocket upgrades (/socket.io/) without extra settings.
+	reverse_proxy api:8080 {
+		health_uri /api/v1/healthcheck
+		health_interval 30s
+	}
+}
