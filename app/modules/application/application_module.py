@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.common.di.container import Container
+from app.common.events.event_bus import EventBus
 from app.common.module import Module
 from app.modules.application.application.commands.add_application_note_command import (
     AddApplicationNoteHandler,
@@ -20,6 +21,7 @@ from app.modules.application.application.commands.withdraw_application_command i
 )
 from app.modules.application.application.ports.cv_lookup_port import ICvLookupPort
 from app.modules.application.application.ports.job_lookup_port import IJobLookupPort
+from app.modules.application.application.ports.mail_port import IApplicationMailPort
 from app.modules.application.application.ports.user_lookup_port import (
     IApplicationUserLookupPort,
 )
@@ -47,8 +49,12 @@ from app.modules.application.domain.repositories.job_application_repository impo
 )
 from app.modules.application.infrastructure.adapters.cv_lookup_adapter import CvLookupAdapter
 from app.modules.application.infrastructure.adapters.job_lookup_adapter import JobLookupAdapter
+from app.modules.application.infrastructure.adapters.mail_adapter import ApplicationMailAdapter
 from app.modules.application.infrastructure.adapters.user_lookup_adapter import (
     ApplicationUserLookupAdapter,
+)
+from app.modules.application.infrastructure.listeners.application_submitted_mail_listener import (  # noqa: E501
+    ApplicationSubmittedMailListener,
 )
 from app.modules.application.infrastructure.persistence.sqlalchemy.application_annotation_sqlalchemy_repository import (  # noqa: E501
     ApplicationAnnotationSqlAlchemyRepository,
@@ -84,6 +90,12 @@ def _providers(container: Container) -> None:
     container.bind(IJobLookupPort, JobLookupAdapter)
     container.bind(ICvLookupPort, CvLookupAdapter)
     container.bind(IApplicationUserLookupPort, ApplicationUserLookupAdapter)
+    container.bind(IApplicationMailPort, ApplicationMailAdapter)
+    container.bind(ApplicationSubmittedMailListener)
+
+
+def _on_startup(container: Container) -> None:
+    container.resolve(ApplicationSubmittedMailListener).register(container.resolve(EventBus))
 
 
 application_module = Module(
@@ -105,4 +117,5 @@ application_module = Module(
         ListApplicationNotesHandler,
     ],
     controllers=[job_application_controller],
+    on_startup=_on_startup,
 )

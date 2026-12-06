@@ -180,9 +180,14 @@ class Settings(BaseSettings):
         if self.node_env == "production" and not self.cors_origin:
             missing.append("CORS_ORIGIN")
         if self.storage_provider == "s3":
-            for name in ("s3_region", "s3_bucket", "s3_access_key", "s3_secret_key"):
+            for name in ("s3_region", "s3_bucket"):
                 if not getattr(self, name):
                     missing.append(name.upper())
+            # The keys are optional as a pair: without them boto3 uses its
+            # default credential chain (e.g. the EC2 instance role). Only one
+            # of the two is a typo, not a choice.
+            if bool(self.s3_access_key) != bool(self.s3_secret_key):
+                missing.append("S3_SECRET_KEY" if self.s3_access_key else "S3_ACCESS_KEY")
         else:
             for name in (
                 "supabase_project_ref",
