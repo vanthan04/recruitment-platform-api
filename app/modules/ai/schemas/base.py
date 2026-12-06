@@ -44,6 +44,12 @@ def submission_tool(
     ``tool_calls`` and validated against ``schema`` directly."""
 
     func: Callable[..., str] = lambda **_: ack  # noqa: E731
+    # The JSON schema itself, not the model class: LangChain rebuilds a model
+    # class's top-level fields under their Python names, so the model would be
+    # told ``experience_years`` instead of the wire name ``experienceYears``.
     return StructuredTool.from_function(
-        func=func, name=name, description=description, args_schema=schema
+        func=func,
+        name=name,
+        description=description,
+        args_schema=schema.model_json_schema(by_alias=True),
     )

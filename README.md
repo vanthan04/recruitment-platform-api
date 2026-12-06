@@ -20,12 +20,12 @@ cookie, the same JWT claims, and 201 on POST.
 
 ## Status
 
-The port is in progress. NestJS stays in production until every module is
-ported.
+Every module is ported. NestJS stays in production until the switch-over;
+`POST /files/upload` (below) is the one route still missing.
 
-| Done | Not ported yet |
-|------|----------------|
-| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, detection | `ai` (API-side client of the detection service) |
+| Done | Not ported (by decision) |
+|------|--------------------------|
+| foundation (config, logging, envelope/errors, guards, throttling, CQRS, DI, cron), auth, user, permission, mail, file-upload, company, category, skill, job, application, cv, bookmark, notification, job-alert, chat, interview, ai, detection | `monitoring` (see the differences below) |
 
 The application module emits `job.applied`, `application.status_changed` and
 `application.withdrawn` on the event bus; the notification module listens to the
@@ -50,6 +50,28 @@ still record when an interview actually started and ended. Interview reminders
 are emailed by a cron every 15 minutes: about 24 hours before the start, or
 2 hours before for a short-notice booking, never for one booked within 2
 hours of its start.
+
+The `ai` module is the LLM features, through LangChain/LangGraph as in the
+NestJS API: candidate matching (`POST /jobs/:id/matching-candidates`, an agent
+with read-only tools scoped to the job's applicants), screening Q&A about one
+candidate (`POST /jobs/:id/candidates/:candidateId/screening-questions`), skill
+suggestions from the existing taxonomy (`POST /jobs/skill-suggestions`), job
+drafts (`POST /jobs/draft`), and skill-based job recommendations for candidates
+(`GET /job-recommendations`, no model call). Each uploaded CV is analyzed once
+(the `cv.uploaded` listener, with an `analyze-pending-cvs` cron every 10 minutes
+as the safety net) into the `cv_analyses` table that matching and
+recommendations read. The AI routes share a tighter per-minute throttle.
+
+Same variables as the NestJS API. Each capability picks its own provider and
+model: `MATCHING_`, `CV_ANALYSIS_`, `SCREENING_`, `SKILL_SUGGESTION_` and
+`JOB_DRAFT_` + `AI_PROVIDER` (`anthropic`, `openai` or `google`, default
+`google`) and `AI_MODEL` (blank: the provider's default). The keys are
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GOOGLE_API_KEY`; shared tuning is
+`AI_TEMPERATURE` (0.2), `AI_REQUEST_TIMEOUT_MS` (30000, not applied to Google),
+`AI_MAX_RESPONSE_TOKENS` (4096), `AI_MAX_CANDIDATES` (30),
+`AI_ANALYSIS_BATCH_SIZE` (20), `AI_ANALYSIS_CLAIM_STALE_MINUTES` (5) and
+`AI_THROTTLE_LIMIT` (10). A capability whose key is missing still boots; its
+calls answer 503.
 
 Storage (S3 or Supabase Storage through its S3 API) goes through boto3. Only
 what the CV module needs is ported: `POST /files/upload` and its public-URL
@@ -90,7 +112,7 @@ Mapping of the NestJS building blocks:
 | `@Controller` + `@UseGuards` + `@RequirePermissions` | `Controller(...)` routes with `public=`, `permissions=`, `throttle=` |
 | class-validator DTOs | pydantic models + `app/common/validators/rules.py` (same messages and order) |
 | Prisma | SQLAlchemy 2 async (asyncpg); one session per repository call |
-| `@nestjs/schedule` | APScheduler in the API process (single worker): hourly job expiry, the 07:00 job-alert digest, interview reminders every 15 minutes |
+| `@nestjs/schedule` | APScheduler in the API process (single worker): hourly job expiry, the 07:00 job-alert digest, interview reminders every 15 minutes, pending CV analysis every 10 minutes |
 | `EventEmitter2` | `app/common/events/event_bus.py` |
 | `@WebSocketGateway` + `@SubscribeMessage` | `app/common/realtime/gateway.py`: `Gateway` + `@subscribe` (python-socketio) |
 
@@ -153,6 +175,11 @@ Bug fixes made while porting. Each one changes a response the NestJS API returne
 - Query-string validation errors (`page`, `limit`, search filters) use
   pydantic wording; body validation keeps the class-validator codes.
 - Detection: an unsupported media type returns 415 even when no model is loaded.
+- CV analysis records the model that actually ran (`CV_ANALYSIS_AI_MODEL`, or
+  the provider's default) in `cv_analyses.model`. NestJS recorded an
+  undeclared `AI_MODEL` setting (default `claude-sonnet-5`), even on Gemini.
+- A screening answer whose content comes back as a list of blocks is read as
+  its joined text instead of failing as an empty answer.
 
 Changed by decision, not ported from the NestJS API:
 
