@@ -20,8 +20,8 @@ cookie, the same JWT claims, and 201 on POST.
 
 ## Status
 
-Every module is ported. NestJS stays in production until the switch-over;
-`POST /files/upload` (below) is the one route still missing.
+Every module and route is ported. NestJS stays in production until the
+switch-over.
 
 | Done | Not ported (by decision) |
 |------|--------------------------|
@@ -73,12 +73,13 @@ model: `MATCHING_`, `CV_ANALYSIS_`, `SCREENING_`, `SKILL_SUGGESTION_` and
 `AI_THROTTLE_LIMIT` (10). A capability whose key is missing still boots; its
 calls answer 503.
 
-Storage (S3 or Supabase Storage through its S3 API) goes through boto3. Only
-what the CV module needs is ported: `POST /files/upload` and its public-URL
-upload/delete come later. Until then chat messages work, but a chat attachment
-can't be uploaded (its `fileKey` comes from
-`POST /files/upload?folder=chat-attachments`); existing attachments are still
-signed on read.
+Storage (S3 or Supabase Storage through its S3 API) goes through boto3.
+`POST /files/upload` (any signed-in user; multipart `file` + `folder`) takes
+`avatars` and `company-logos` (images, returned as a public `url`) and
+`chat-attachments` (images and PDF/DOC/DOCX, stored privately and returned as a
+`key` the chat message carries and that is signed on read). The file's bytes
+must match its declared type. The size limit is `GENERIC_UPLOAD_MAX_FILE_SIZE`
+(default 5 MB; over it, 413).
 
 The database schema is still owned by the **Prisma migrations in
 `recruitment-platform-be`**. Run `npx prisma migrate deploy` and

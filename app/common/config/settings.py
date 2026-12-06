@@ -51,6 +51,7 @@ _OPTIONAL_STRINGS = (
 
 AiProvider = Literal["anthropic", "openai", "google"]
 _DEFAULT_AI_THROTTLE_LIMIT = 10
+_DEFAULT_GENERIC_UPLOAD_MAX_FILE_SIZE = 5 * 1024 * 1024
 
 
 class Settings(BaseSettings):
@@ -109,6 +110,9 @@ class Settings(BaseSettings):
     supabase_public_url_base: str | None = None
 
     cv_max_file_size: int = Field(10 * 1024 * 1024)
+    # POST /files/upload (avatars, company logos, chat attachments). The NestJS
+    # API read it straight from process.env, outside its Joi schema.
+    generic_upload_max_file_size: int = _DEFAULT_GENERIC_UPLOAD_MAX_FILE_SIZE
 
     # AI (LLM) capabilities. Each picks its own provider/model independently
     # (e.g. matching on Claude while screening runs on GPT); a blank model
@@ -148,6 +152,14 @@ class Settings(BaseSettings):
     def _blank_is_unset(cls, value: object) -> object:
         if isinstance(value, str) and value.strip() == "":
             return None
+        return value
+
+    @field_validator("generic_upload_max_file_size", mode="before")
+    @classmethod
+    def _generic_upload_max_file_size(cls, value: object) -> object:
+        # `parseInt(process.env.X || '5242880', 10)`: blank means the default.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return _DEFAULT_GENERIC_UPLOAD_MAX_FILE_SIZE
         return value
 
     @field_validator("ai_throttle_limit", mode="before")

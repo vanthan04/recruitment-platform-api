@@ -11,12 +11,29 @@ class UploadBufferParams:
     mime_type: str
 
 
-class IFileStorageProvider(ABC):
-    """File storage port (S3 / S3-compatible / Supabase Storage).
+@dataclass(frozen=True, kw_only=True)
+class UploadedFile:
+    """One uploaded file as read from the multipart body (Multer's ``file``)."""
 
-    Not ported yet: ``upload`` / ``delete`` (provider-generated keys, public
-    URLs), which move over with the ``POST /files/upload`` endpoint.
-    """
+    original_name: str
+    mime_type: str
+    size: int
+    content: bytes
+
+
+class IFileStorageProvider(ABC):
+    """File storage port (S3 / S3-compatible / Supabase Storage)."""
+
+    @abstractmethod
+    async def upload(self, file: UploadedFile, folder: str | None = None) -> str:
+        """Upload under a provider-generated key in ``folder`` (``general`` when
+        none) and return the object's URL. For public folders (avatars, company
+        logos) only; private content goes through ``upload_buffer``."""
+
+    @abstractmethod
+    async def delete(self, file_url: str) -> None:
+        """Delete the object a URL from ``upload`` points at (failures are logged,
+        never raised)."""
 
     @abstractmethod
     async def upload_buffer(self, params: UploadBufferParams) -> None:

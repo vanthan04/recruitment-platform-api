@@ -4,7 +4,10 @@ from app.common.config.settings import Settings
 from app.modules.file_upload.infrastructure.storage.s3_compatible_storage import (
     S3CompatibleStorage,
 )
-from app.modules.file_upload.infrastructure.storage.s3_storage_provider import _hostname
+from app.modules.file_upload.infrastructure.storage.s3_storage_provider import (
+    _hostname,
+    _second_segment,
+)
 
 
 class SupabaseStorageProvider(S3CompatibleStorage):
@@ -24,6 +27,19 @@ class SupabaseStorageProvider(S3CompatibleStorage):
         self._endpoint = endpoint
         base = settings.supabase_public_url_base
         self._public_url_base = base.rstrip("/") if base else None
+
+    def _public_url(self, key: str) -> str:
+        # Supabase's S3 endpoint always needs a signature, even for a public
+        # bucket: SUPABASE_PUBLIC_URL_BASE (its public-read domain) is what makes
+        # the returned URL fetchable as-is.
+        if self._public_url_base:
+            return f"{self._public_url_base}/{key}"
+        return f"{self._endpoint}/{self._bucket}/{key}"
+
+    def _key_from_url(self, file_url: str) -> str | None:
+        if self._public_url_base and file_url.startswith(f"{self._public_url_base}/"):
+            return file_url[len(self._public_url_base) + 1 :]
+        return _second_segment(file_url, f"{self._bucket}/")
 
     def is_owned_url(self, url: str) -> bool:
         host = _hostname(url)

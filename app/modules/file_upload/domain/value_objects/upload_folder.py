@@ -1,9 +1,7 @@
-"""Upload folders and their rules — port of upload-folder.vo.ts.
-
-Only the folder enum and the private-key helpers are used so far (by the chat
-module, which accepts chat-attachment keys); ``POST /files/upload`` itself is
-not ported yet.
-"""
+"""Upload folders and their rules — port of upload-folder.vo.ts. The only
+folders any client uploads to, enumerated so ``POST /files/upload`` can apply a
+per-folder MIME allowlist and validate ``folder`` instead of taking a free-form
+storage-key prefix."""
 
 from __future__ import annotations
 

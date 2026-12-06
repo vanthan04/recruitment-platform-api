@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import posixpath
+import uuid
+from abc import abstractmethod
 from functools import cached_property
 from typing import Any
 
@@ -15,6 +18,7 @@ from app.common.exceptions.http_exception import HttpException
 from app.modules.file_upload.domain.providers.file_storage_provider import (
     IFileStorageProvider,
     UploadBufferParams,
+    UploadedFile,
 )
 
 logger = logging.getLogger(__name__)
@@ -63,6 +67,36 @@ class S3CompatibleStorage(IFileStorageProvider):
                 signature_version="s3v4",
             ),
         )
+
+    @abstractmethod
+    def _public_url(self, key: str) -> str:
+        """The URL ``upload`` returns for an object it stored under ``key``."""
+
+    @abstractmethod
+    def _key_from_url(self, file_url: str) -> str | None:
+        """The key back from a URL ``_public_url`` produced (``None``: not ours)."""
+
+    async def upload(self, file: UploadedFile, folder: str | None = None) -> str:
+        # `path.extname(originalname)`: the client's extension, never its name.
+        extension = posixpath.splitext(file.original_name)[1]
+        key = f"{folder or 'general'}/{uuid.uuid4()}{extension}"
+        try:
+            await asyncio.to_thread(
+                self._client.put_object,
+                Bucket=self._bucket,
+                Key=key,
+                Body=file.content,
+                ContentType=file.mime_type,
+            )
+        except Exception:
+            logger.exception("Failed to upload to storage (key: %s)", key)
+            raise HttpException(500, "Failed to upload file. Please try again later.") from None
+        return self._public_url(key)
+
+    async def delete(self, file_url: str) -> None:
+        key = self._key_from_url(file_url)
+        if key:
+            await self.delete_by_key(key)
 
     async def upload_buffer(self, params: UploadBufferParams) -> None:
         try:
